@@ -1,8 +1,31 @@
 # AGENT.md — AgentIR System Prompt v3
 
 > **适用于**: AI Coding Agent（CodeBuddy / Claude / Cursor 等）
-> **更新日期**: 2026-06-29
+> **更新日期**: 2026-12-19
 > **项目阶段**: Phase 2 完成 → Phase 3 启动
+> **当前产品规格**: `docs/SPEC.md`（本地开发以该规格为准；下文历史阶段描述保留作内核演进记录）
+
+## 强制：每次代码更改后写 `.ailog`
+
+每次代码更改完成后，必须在仓库根目录 `.ailog/` 新增一份 coding 日志。文件名使用 Asia/Shanghai 时间：`YYYY-MM-DDTHH-MM-SS+0800.md`。不得覆盖已有日志。
+
+内部模板：
+
+```markdown
+# 本地coding的主题
+简述完成的任务
+## 业务代码变更
+表格形式说明
+| 代码文件 | 变更目的 | 哪些行发生了变更
+## 测试代码变更
+表格形式说明
+| 测试代码文件 | 变更目的 |
+## 数据库变更
+表格形式说明
+| SQL文件 | 变更目的 |
+```
+
+三个表格都必须出现；没有变更时写「无」。规则全文见 `AGENTS.md` 与 `.ailog/README.md`。
 
 ---
 
