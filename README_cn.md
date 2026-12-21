@@ -4,6 +4,8 @@
 
 [English](./README.md) | 中文
 
+本地开发规格：[docs/SPEC.md](./docs/SPEC.md)。每次代码更改后，须在 [`.ailog/`](./.ailog/README.md) 新增一份编码日志。
+
 ---
 
 ## 项目简介

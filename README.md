@@ -4,6 +4,8 @@
 
 [English](./README.md) | [中文](./README_cn.md)
 
+Local development spec: [docs/SPEC.md](./docs/SPEC.md). After every code change, add a coding log under [`.ailog/`](./.ailog/README.md).
+
 ---
 
 ## Introduction
