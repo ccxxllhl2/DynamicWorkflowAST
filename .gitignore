@@ -16,6 +16,12 @@ venv/
 data/
 artifacts/
 
+# Self-hosted Temporal binaries, generated config, and worker deps
+temporal/.bin/
+temporal/.data/
+temporal/worker/node_modules/
+temporal/worker/dist/
+
 # Frontend
 ui/node_modules/
 ui/dist/

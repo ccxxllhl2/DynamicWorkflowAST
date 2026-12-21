@@ -1,33 +1,20 @@
-"""Temporal worker process. Interprets published manifests; does not generate code."""
+"""Launch the TypeScript Temporal worker.
+
+Runtime execution is owned by temporal/worker. This module remains as the
+Python entry point used by existing process scripts.
+"""
 
 from __future__ import annotations
 
-import asyncio
 import os
-
-from temporalio.client import Client
-from temporalio.worker import Worker
-
-from agentir.runtime.activities import run_agent_block, run_tool_block
-from agentir.runtime.workflows import AgentIRWorkflow
-
-TASK_QUEUE = os.getenv("AGENTIR_TEMPORAL_TASK_QUEUE", "agentir-runtime")
-
-
-async def run_worker() -> None:
-    address = os.getenv("TEMPORAL_ADDRESS", "localhost:7233")
-    client = await Client.connect(address)
-    worker = Worker(
-        client,
-        task_queue=TASK_QUEUE,
-        workflows=[AgentIRWorkflow],
-        activities=[run_agent_block, run_tool_block],
-    )
-    await worker.run()
+import subprocess
+from pathlib import Path
 
 
 def main() -> None:
-    asyncio.run(run_worker())
+    worker_dir = Path(__file__).resolve().parents[2] / "temporal" / "worker"
+    env = os.environ.copy()
+    raise SystemExit(subprocess.call(["npm", "start"], cwd=worker_dir, env=env))
 
 
 if __name__ == "__main__":

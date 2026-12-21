@@ -1,0 +1,107 @@
+import AjvImport from "ajv";
+
+const Ajv = ((AjvImport as unknown as { default?: typeof AjvImport }).default ?? AjvImport) as typeof AjvImport;
+const ajv = new Ajv({ allErrors: true, strict: false });
+const seen = new Map<string, Record<string, unknown>>();
+
+type Json = Record<string, unknown>;
+
+function validate(schema: Json, payload: Json, label: string): void {
+  const check = ajv.compile(schema && Object.keys(schema).length ? schema : { type: "object" });
+  if (!check(payload)) {
+    throw new Error(`${label} schema mismatch: ${ajv.errorsText(check.errors)}`);
+  }
+}
+
+function remember(key: string, value: Json): Json {
+  const existing = seen.get(key);
+  if (existing) return existing;
+  seen.set(key, value);
+  return value;
+}
+
+function invokeLocal(providerId: string, instruction: string, payload: Json): Json {
+  const text = String(payload.text ?? payload.input ?? "");
+  if (providerId === "local.analyst") {
+    const lowered = text.toLowerCase();
+    const analysis = `analyzed:${text.slice(0, 200)}`;
+    return {
+      analysis,
+      summary: analysis,
+      needs_review: lowered.includes("review") || text.includes("审批") || text.includes("合规"),
+      instruction,
+    };
+  }
+  if (providerId === "local.writer") {
+    return { document: `draft:${text.slice(0, 200)}`, instruction };
+  }
+  if (providerId === "local.reviewer") {
+    return { approved: true, notes: "local reviewer accepted the draft", instruction };
+  }
+  throw new Error(`unknown local provider: ${providerId}`);
+}
+
+function safeCalc(expression: string): number {
+  const tokens = expression.match(/\d+(?:\.\d+)?|[()+\-*/]/g) ?? [];
+  if (tokens.join("") !== expression.replace(/\s+/g, "")) {
+    throw new Error("calculator only accepts arithmetic expressions");
+  }
+  let index = 0;
+  const peek = () => tokens[index];
+  const eat = () => tokens[index++];
+
+  const parseExpr = (): number => {
+    let value = parseTerm();
+    while (peek() === "+" || peek() === "-") {
+      const op = eat();
+      const right = parseTerm();
+      value = op === "+" ? value + right : value - right;
+    }
+    return value;
+  };
+  const parseTerm = (): number => {
+    let value = parseFactor();
+    while (peek() === "*" || peek() === "/") {
+      const op = eat();
+      const right = parseFactor();
+      value = op === "*" ? value * right : value / right;
+    }
+    return value;
+  };
+  const parseFactor = (): number => {
+    const token = eat();
+    if (token === "(") {
+      const value = parseExpr();
+      if (eat() !== ")") throw new Error("calculator only accepts arithmetic expressions");
+      return value;
+    }
+    if (token === "-") return -parseFactor();
+    if (!token || Number.isNaN(Number(token))) throw new Error("calculator only accepts arithmetic expressions");
+    return Number(token);
+  };
+
+  const result = parseExpr();
+  if (index !== tokens.length) throw new Error("calculator only accepts arithmetic expressions");
+  return result;
+}
+
+export async function run_agent_block(request: Json): Promise<Json> {
+  const key = String(request.idempotency_key);
+  if (seen.has(key)) return seen.get(key)!;
+  const payload = { ...((request.payload as Json) || {}) };
+  validate((request.input_schema as Json) || { type: "object" }, payload, "input");
+  const result = invokeLocal(String(request.provider), String(request.instruction || ""), payload);
+  validate((request.output_schema as Json) || { type: "object" }, result, "output");
+  return remember(key, result);
+}
+
+export async function run_tool_block(request: Json): Promise<Json> {
+  const key = String(request.idempotency_key);
+  if (seen.has(key)) return seen.get(key)!;
+  const payload = { ...((request.payload as Json) || {}) };
+  validate((request.input_schema as Json) || { type: "object" }, payload, "input");
+  if (request.tool !== "calculator") throw new Error(`tool '${String(request.tool)}' is not registered`);
+  const result = { result: safeCalc(String(payload.expression || "")) };
+  validate((request.output_schema as Json) || { type: "object" }, result, "output");
+  return remember(key, result);
+}

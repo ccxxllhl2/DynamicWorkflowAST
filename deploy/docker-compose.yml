@@ -1,3 +1,4 @@
+# Optional Docker path. The default local start uses the binaries in temporal/.
 services:
   postgres:
     image: postgres:16
@@ -14,7 +15,7 @@ services:
       retries: 10
 
   temporal:
-    image: temporalio/auto-setup:1.27.2
+    image: temporalio/auto-setup:1.33.0
     depends_on:
       postgres:
         condition: service_healthy
@@ -28,12 +29,12 @@ services:
       - "7233:7233"
 
   temporal-ui:
-    image: temporalio/ui:2.34.0
+    image: temporalio/ui:2.61.0
     depends_on:
       - temporal
     environment:
       TEMPORAL_ADDRESS: temporal:7233
-      TEMPORAL_CORS_ORIGINS: http://localhost:3000
+      TEMPORAL_CORS_ORIGINS: http://localhost:5173
     ports:
       - "8080:8080"
 

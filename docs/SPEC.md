@@ -91,7 +91,7 @@ Self-host Temporal（内网）
 | AgentIR | 业务工作流源代码，唯一真相 |
 | 控制面 | 构建、校验、版本、签核、对话更新、审计 |
 | Temporal | 耐久编排、队列、重试、超时、扩容、事件历史 |
-| Worker | 产品维护的 IR 解释器与 Activity 适配器 |
+| Worker | 产品维护的 IR 解释器与 Activity 适配器；由 Temporal TypeScript SDK 调度 |
 | Provider | 外部或自建 Agent 的调用适配 |
 
 用户和对话只改 Manifest / block。Worker 里的 runtime 实现由产品发布，业务用户不可改。
@@ -221,7 +221,7 @@ Workflow 函数必须可重放。LLM 调用、Provider 调用、文件与业务 
 
 | 环境 | 形态 |
 |------|------|
-| 本地开发 | Temporal CLI 或 Docker Compose |
+| 本地开发 | 本仓库 `temporal/` 目录中的 self-host Temporal Service、Temporal UI 与 TypeScript Worker |
 | POC | Compose + PostgreSQL；小规模可用 PostgreSQL 同时做持久化与 Visibility |
 | 生产 | Kubernetes + Helm；Server 多副本；库与 Server 仅内网；mTLS；按租户或环境划 Namespace |
 
