@@ -1,7 +1,7 @@
 """LLM Configuration — provider presets, model settings, environment variable support.
 
 Compatible with all major LLM providers via OpenAI-compatible API:
-OpenAI, DeepSeek, Anthropic, Ollama, Groq, Together, vLLM, and more.
+OpenAI, DeepSeek, Claude, Grok, Groq, Ollama, Together, vLLM, and more.
 """
 
 from __future__ import annotations
@@ -18,50 +18,93 @@ ProviderName = Literal[
     "openai",
     "deepseek",
     "anthropic",
+    "xai",
     "ollama",
     "groq",
     "together",
     "custom",
 ]
 
+_PROVIDER_ALIASES = {
+    "claude": "anthropic",
+    "grok": "xai",
+    "x-ai": "xai",
+}
+
+
+def normalize_provider(name: str) -> str:
+    key = (name or "").strip().lower()
+    return _PROVIDER_ALIASES.get(key, key)
+
+
+def _first_env(*names: str) -> str:
+    for name in names:
+        if not name:
+            continue
+        value = os.getenv(name, "").strip()
+        if value:
+            return value
+    return ""
+
 
 # ---- Provider Presets ----
 
-_PROVIDER_PRESETS: dict[ProviderName, dict[str, str]] = {
+_PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
     "openai": {
         "base_url": "https://api.openai.com/v1",
         "default_model": "gpt-4o",
-        "env_api_key": "OPENAI_API_KEY",
+        "env_api_key": ("OPENAI_API_KEY",),
+        "env_model": ("OPENAI_MODEL",),
+        "env_base_url": ("OPENAI_BASE_URL",),
     },
     "deepseek": {
         "base_url": "https://api.deepseek.com",
         "default_model": "deepseek-chat",
-        "env_api_key": "DEEPSEEK_API_KEY",
+        "env_api_key": ("DEEPSEEK_API_KEY",),
+        "env_model": ("DEEPSEEK_MODEL",),
+        "env_base_url": ("DEEPSEEK_BASE_URL",),
     },
     "anthropic": {
-        "base_url": "https://api.anthropic.com/v1",
-        "default_model": "claude-sonnet-4-20250514",
-        "env_api_key": "ANTHROPIC_API_KEY",
+        "base_url": "https://api.anthropic.com/v1/",
+        "default_model": "claude-sonnet-5",
+        "env_api_key": ("CLAUDE_API_KEY", "ANTHROPIC_API_KEY"),
+        "env_model": ("CLAUDE_MODEL",),
+        "env_base_url": ("CLAUDE_BASE_URL",),
+    },
+    "xai": {
+        "base_url": "https://api.x.ai/v1",
+        "default_model": "grok-4.7",
+        "env_api_key": ("GROK_API_KEY", "XAI_API_KEY"),
+        "env_model": ("GROK_MODEL",),
+        "env_base_url": ("GROK_BASE_URL",),
     },
     "ollama": {
         "base_url": "http://localhost:11434/v1",
         "default_model": "llama3",
-        "env_api_key": "OLLAMA_API_KEY",
+        "env_api_key": ("OLLAMA_API_KEY",),
+        "env_model": ("OLLAMA_MODEL",),
+        "env_base_url": ("OLLAMA_BASE_URL",),
     },
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
         "default_model": "llama-3.1-70b-versatile",
-        "env_api_key": "GROQ_API_KEY",
+        "env_api_key": ("GROQ_API_KEY",),
+        "env_model": ("GROQ_MODEL",),
+        "env_base_url": ("GROQ_BASE_URL",),
     },
     "together": {
         "base_url": "https://api.together.xyz/v1",
         "default_model": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
-        "env_api_key": "TOGETHER_API_KEY",
+        "env_api_key": ("TOGETHER_API_KEY",),
+        "env_model": ("TOGETHER_MODEL",),
+        "env_base_url": ("TOGETHER_BASE_URL",),
     },
     "custom": {
         "base_url": "",
         "default_model": "",
-        "env_api_key": "",
+        "env_api_key": (),
+        "env_model": (),
+        "env_base_url": (),
     },
 }
 
@@ -134,28 +177,25 @@ class LLMConfig:
 
     def __post_init__(self) -> None:
         """Resolve defaults from provider preset and environment."""
+        self.provider = normalize_provider(self.provider)  # type: ignore[assignment]
         preset = _PROVIDER_PRESETS.get(self.provider, {})
 
         # Resolve model
         if not self.model:
-            self.model = preset.get("default_model", "")
+            self.model = _first_env("AGENTIR_LLM_MODEL", *preset.get("env_model", ())) or preset.get(
+                "default_model", ""
+            )
 
         # Resolve base_url
         if not self.base_url:
-            env_url = os.getenv("AGENTIR_LLM_BASE_URL", "")
-            self.base_url = env_url or preset.get("base_url", "")
+            self.base_url = (
+                _first_env("AGENTIR_LLM_BASE_URL", *preset.get("env_base_url", ()))
+                or preset.get("base_url", "")
+            )
 
         # Resolve api_key
         if not self.api_key:
-            # 1. AGENTIR_LLM_API_KEY (explicit override)
-            env_key = os.getenv("AGENTIR_LLM_API_KEY", "")
-            if env_key:
-                self.api_key = env_key
-            else:
-                # 2. Provider-specific env var (e.g., DEEPSEEK_API_KEY)
-                env_var = preset.get("env_api_key", "")
-                if env_var:
-                    self.api_key = os.getenv(env_var, "")
+            self.api_key = _first_env("AGENTIR_LLM_API_KEY", *preset.get("env_api_key", ()))
 
         # Resolve temperature / max_tokens from env
         env_temp = os.getenv("AGENTIR_LLM_TEMPERATURE", "")
@@ -211,6 +251,30 @@ class LLMConfig:
     ) -> LLMConfig:
         """Create an Anthropic config (via OpenAI-compatible endpoint)."""
         return cls(provider="anthropic", api_key=api_key, model=model, **kwargs)
+
+    @classmethod
+    def claude(
+        cls,
+        api_key: str = "",
+        model: str = "",
+        **kwargs: Any,
+    ) -> LLMConfig:
+        """Create a Claude config. Alias of anthropic()."""
+        return cls.anthropic(api_key=api_key, model=model, **kwargs)
+
+    @classmethod
+    def grok(
+        cls,
+        api_key: str = "",
+        model: str = "",
+        **kwargs: Any,
+    ) -> LLMConfig:
+        """Create a Grok / xAI config.
+
+        Grok uses an OpenAI-compatible API at https://api.x.ai/v1.
+        Set GROK_API_KEY or XAI_API_KEY, or pass api_key explicitly.
+        """
+        return cls(provider="xai", api_key=api_key, model=model, **kwargs)
 
     @classmethod
     def ollama(
@@ -285,14 +349,13 @@ class LLMConfig:
             AGENTIR_LLM_MAX_TOKENS  — max tokens
 
         Provider-specific API keys also work:
-            OPENAI_API_KEY, DEEPSEEK_API_KEY, etc.
+            OPENAI_API_KEY, DEEPSEEK_API_KEY, GROK_API_KEY, CLAUDE_API_KEY, etc.
+            Provider aliases: grok -> xai, claude -> anthropic.
 
         Override any setting via keyword arguments.
         """
-        provider = os.getenv("AGENTIR_LLM_PROVIDER", "openai")
-        # Validate provider
-        valid_providers = set(_PROVIDER_PRESETS.keys())
-        if provider not in valid_providers:
+        provider = normalize_provider(os.getenv("AGENTIR_LLM_PROVIDER", "openai"))
+        if provider not in _PROVIDER_PRESETS:
             provider = "custom"
 
         config = cls(

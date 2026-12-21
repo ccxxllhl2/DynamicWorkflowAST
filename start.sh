@@ -1,57 +1,32 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 
 cleanup() {
     echo ""
     echo "Shutting down..."
-    kill $BACKEND_PID $FRONTEND_PID 2>/dev/null
-    wait $BACKEND_PID $FRONTEND_PID 2>/dev/null
-    echo "Done."
+    kill ${BACKEND_PID:-} ${WORKER_PID:-} ${FRONTEND_PID:-} 2>/dev/null || true
+    wait ${BACKEND_PID:-} ${WORKER_PID:-} ${FRONTEND_PID:-} 2>/dev/null || true
 }
 trap cleanup EXIT INT TERM
 
-echo "========================================"
-echo "  AgentIR — Backend + Frontend Launcher"
-echo "========================================"
-echo ""
+echo "AgentIR control plane"
+echo "Temporal must already be listening on ${TEMPORAL_ADDRESS:-localhost:7233}"
+echo "Start it with: docker compose -f deploy/docker-compose.yml up -d"
 
-# ---- Backend ----
-echo "[1/2] Starting backend (http://localhost:8000)..."
 cd "$ROOT"
-python3 -c "
-from agentir.server.main import create_app
-import uvicorn
-uvicorn.run(create_app(), host='127.0.0.1', port=8000, log_level='info')
-" &
+python3 -m agentir.runtime.worker &
+WORKER_PID=$!
+
+python3 -m agentir.server.cli --host 127.0.0.1 --port 8000 &
 BACKEND_PID=$!
-sleep 2
 
-# Quick health check
-if curl -s http://127.0.0.1:8000/api/v1/health > /dev/null 2>&1; then
-    echo "      Backend is ready."
-else
-    echo "      ⚠ Backend health check failed — it may still be starting."
-fi
-
-# ---- Frontend ----
-echo "[2/2] Starting frontend (http://localhost:5173)..."
 cd "$ROOT/ui"
-npm run dev -- --host 2>&1 &
+npm run dev -- --host &
 FRONTEND_PID=$!
-sleep 3
 
-echo ""
-echo "========================================"
-echo "  Both services are starting up"
-echo ""
-echo "  Backend  → http://localhost:8000"
-echo "  Swagger  → http://localhost:8000/docs"
-echo "  Frontend → http://localhost:5173"
-echo ""
-echo "  Press Ctrl+C to stop all services."
-echo "========================================"
-echo ""
-
+echo "Backend  http://localhost:8000"
+echo "Frontend http://localhost:5173"
+echo "Temporal UI is available when Compose is running: http://localhost:8080"
 wait

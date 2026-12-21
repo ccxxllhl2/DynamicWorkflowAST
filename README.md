@@ -1,111 +1,42 @@
-# AgentIR
+# AgentIR Control Plane
 
-> **Agent Workflow Intermediate Representation** — a framework-agnostic bridge between Dynamic Workflow (AI-generated) and Traditional Workflow (BPMN).
+AgentIR is the control plane for deterministic agentic workflows. External agents such as WorkBuddy, Gemini, Feishu, DingTalk, or an in-house agent connect as providers. This repository builds, approves, versions, and runs workflows. It does not replace those agents.
 
-[English](./README.md) | [中文](./README_cn.md)
+The development spec is [docs/SPEC.md](./docs/SPEC.md).
 
-Local development spec: [docs/SPEC.md](./docs/SPEC.md). After every code change, add a coding log under [`.ailog/`](./.ailog/README.md).
+## What this version does
 
----
+- Framework Planner splits a requirement or file into a workflow skeleton with block contracts
+- Block Builder implements one block at a time; a failed block can be rebuilt without rebuilding the others
+- Published manifests are read-only; changes happen by conversational block update, which creates a new block version and workflow version
+- Runtime execution goes through self-hosted Temporal
+- A local provider stand-in (`local.analyst`, `local.writer`, `local.reviewer`) is registered until an external provider is connected
+- Control-plane state is stored in PostgreSQL. Schema files live in [`database/`](./database/)
+- Planner and Builder call OpenAI-compatible LLM APIs. Set `AGENTIR_LLM_PROVIDER` to `deepseek`, `grok`, `openai`, or `claude`, then fill that vendor's key in `.env`
 
-## Introduction
-
-AgentIR solves a fundamental contradiction:
-
-- **Traditional workflows** (BPMN drag-and-drop) can build complex logic but require deep expertise
-- **Dynamic Workflows** (AI writes scripts from natural language) have zero barrier but lack visualization, testability, and clear node definitions
-
-AgentIR bridges the gap: describe workflows in natural language → generate **AgentIR** (JSON IR) → visually review/edit → compile to multi-framework executable scripts.
-
-```
-Natural Language → Planner (LLM) → AgentIR (.json)
-
-                                        ├── Visual Editor (ReactFlow)
-                                        ├── Security Audit
-                                        ├── ADK Compiler
-                                        ├── LangGraph Compiler
-                                        └── CrewAI Compiler
-```
-
-**Current capabilities:**
-- 7 workflow node types (agent, tool, subworkflow, sequence, parallel, condition, loop)
-- AI auto-generates system prompts for each Agent
-- ReactFlow visual editor (property panel, undo/redo, IR diff, dagre layout)
-- 3 compiler targets (Google ADK, LangGraph, CrewAI)
-- 289 tests, 100% pass rate
-
----
-
-## Screenshots
-
-> 📸 *（Screenshots to be added: workflow generation, visual editor, execution results）*
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- Python 3.12+
-- Node.js 18+
-- DeepSeek API Key (or any OpenAI-compatible API)
-
-### 1. Clone
-
-```bash
-git clone <repo-url>
-cd DynamicWorkflowAST
-```
-
-### 2. Configure API Key
-
-```bash
-cp .env.example .env
-```
-
-Edit `.env` with your DeepSeek API key:
-```env
-AGENTIR_LLM_PROVIDER=deepseek
-AGENTIR_LLM_MODEL=deepseek-chat
-AGENTIR_LLM_API_KEY=sk-your-key-here
-```
-
-### 3. Create virtual environment & install dependencies
+## Local start
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install openai fastapi uvicorn python-dotenv pytest
+pip install -e ".[dev]"
+cp .env.example .env
+# Set DATABASE_URL in .env, then apply schema:
+# psql "$DATABASE_URL" -f database/001_init.sql
+
+docker compose -f deploy/docker-compose.yml up -d
+python3 -m agentir.runtime.worker
+python3 -m agentir.server.cli --host 127.0.0.1 --port 8000
+
+cd ui && npm install && npm run dev
 ```
 
-### 4. Start backend
+Open http://localhost:5173. API docs are at http://localhost:8000/docs.
 
 ```bash
-agentir-server
-# or
-python -m agentir.server.cli
-```
-
-Open http://localhost:8000/docs for the API documentation.
-
-### 5. Start frontend (optional)
-
-```bash
-cd ui
-npm install
-npm run dev
-```
-
-Open http://localhost:5173 for the visual editor.
-
-### 6. Quick test
-
-```bash
-# Generate a workflow
-curl -X POST http://localhost:8000/api/v1/workflows/generate \
-  -H "Content-Type: application/json" \
-  -d '{"requirement": "First have researcher gather data, then writer produce a report"}'
-
-# Run all tests
 pytest
 ```
+
+## Coding logs
+
+After every code change, add a timestamped log under [`.ailog/`](./.ailog/README.md).

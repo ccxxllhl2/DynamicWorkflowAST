@@ -7,7 +7,7 @@
 
 import dagre from "dagre";
 import type { IRNode, FlowNode, FlowEdge } from "../types";
-import type { IRPath } from "./ir-tree-ops";
+type IRPath = (string | number)[];
 
 const NODE_WIDTH = 170;
 const NODE_HEIGHT = 60;
@@ -30,17 +30,18 @@ function makeId(g: Graph, prefix = "n"): string {
 
 function nodeLabel(n: IRNode): { label: string; kind: string } {
   switch (n.type) {
-    case "agent":  return { label: n.agent, kind: "agent" };
-    case "tool":   return { label: n.tool, kind: "tool" };
-    case "subworkflow": return { label: n.workflow, kind: "subworkflow" };
-    case "condition": return { label: n.expression, kind: "condition" };
+    case "agent":  return { label: n.provider || n.block_id || "agent", kind: "agent" };
+    case "tool":   return { label: n.tool || "tool", kind: "tool" };
+    case "hitl":   return { label: n.prompt || "hitl", kind: "hitl" };
+    case "subworkflow": return { label: n.workflow || "subworkflow", kind: "subworkflow" };
+    case "condition": return { label: n.expression || "condition", kind: "condition" };
     case "loop":   return { label: `loop ×${n.max_iterations}`, kind: "loop" };
     default:       return { label: n.type, kind: "helper" };
   }
 }
 
 function isLeaf(n: IRNode): boolean {
-  return n.type === "agent" || n.type === "tool" || n.type === "subworkflow";
+  return n.type === "agent" || n.type === "tool" || n.type === "hitl" || n.type === "subworkflow";
 }
 
 function addNode(g: Graph, n: IRNode, irPath?: IRPath): string {
@@ -97,9 +98,10 @@ function flatten(
 
   if (node.type === "sequence") {
     let currentId = fromId;
-    for (let i = 0; i < node.steps.length; i++) {
+    const steps = node.steps ?? [];
+    for (let i = 0; i < steps.length; i++) {
       const stepPath = [...irPath, "steps", i];
-      const result = flatten(node.steps[i], g, currentId, stepPath);
+      const result = flatten(steps[i], g, currentId, stepPath);
       currentId = result.exitId;
     }
     return { exitId: currentId };
@@ -110,6 +112,7 @@ function flatten(
     addEdge(g, fromId, condId);
 
     const truePath = [...irPath, "true_branch"];
+    if (!node.true_branch || !node.false_branch) return { exitId: condId };
     const trueResult = flatten(node.true_branch, g, condId, truePath);
     // Tag the last edge as "true"
     g.edges[g.edges.length - 1] = { ...g.edges[g.edges.length - 1], label: "true" };
@@ -131,9 +134,10 @@ function flatten(
     addEdge(g, fromId, forkId);
 
     const branchExits: string[] = [];
-    for (let i = 0; i < node.branches.length; i++) {
+    const branches = node.branches ?? [];
+    for (let i = 0; i < branches.length; i++) {
       const branchPath = [...irPath, "branches", i];
-      const result = flatten(node.branches[i], g, forkId, branchPath);
+      const result = flatten(branches[i], g, forkId, branchPath);
       branchExits.push(result.exitId);
     }
 
@@ -149,6 +153,7 @@ function flatten(
     addEdge(g, fromId, loopId);
 
     const bodyPath = [...irPath, "body"];
+    if (!node.body) return { exitId: loopId };
     const bodyResult = flatten(node.body, g, loopId, bodyPath);
 
     // Loop back edge

@@ -6,6 +6,7 @@ Uses the `openai` Python package to communicate with any OpenAI-compatible endpo
 
 from __future__ import annotations
 
+import os
 from typing import Any, Callable
 
 from agentir.llm.config import LLMConfig
@@ -67,16 +68,24 @@ def create_llm_callable(config: LLMConfig) -> Callable[[str], str]:
     client = OpenAI(**client_kwargs)
 
     extra_body = config.extra_body.copy() if config.extra_body else {}
+    extra_headers = dict(config.extra_headers or {})
+    if config.provider == "anthropic":
+        workspace = (os.getenv("CLAUDE_WORKSPACE_ID", "") or os.getenv("ANTHROPIC_WORKSPACE_ID", "")).strip()
+        if workspace:
+            extra_headers.setdefault("anthropic-workspace-id", workspace)
 
     def call(prompt: str) -> str:
-        response = client.chat.completions.create(
-            model=config.model,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=config.temperature,
-            max_tokens=config.max_tokens,
-            extra_headers=config.extra_headers or None,
-            extra_body=extra_body or None,
-        )
+        kwargs: dict[str, Any] = {
+            "model": config.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": config.max_tokens,
+            "extra_headers": extra_headers or None,
+            "extra_body": extra_body or None,
+        }
+        # Claude 4.7+ rejects temperature values other than 1 on the compatibility API.
+        if config.provider != "anthropic":
+            kwargs["temperature"] = config.temperature
+        response = client.chat.completions.create(**kwargs)
         return response.choices[0].message.content or ""
 
     return call
@@ -112,16 +121,23 @@ def create_llm_callable_async(config: LLMConfig) -> Callable[[str], Any]:
 
     client = AsyncOpenAI(**client_kwargs)
     extra_body = config.extra_body.copy() if config.extra_body else {}
+    extra_headers = dict(config.extra_headers or {})
+    if config.provider == "anthropic":
+        workspace = (os.getenv("CLAUDE_WORKSPACE_ID", "") or os.getenv("ANTHROPIC_WORKSPACE_ID", "")).strip()
+        if workspace:
+            extra_headers.setdefault("anthropic-workspace-id", workspace)
 
     async def call(prompt: str) -> str:
-        response = await client.chat.completions.create(
-            model=config.model,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=config.temperature,
-            max_tokens=config.max_tokens,
-            extra_headers=config.extra_headers or None,
-            extra_body=extra_body or None,
-        )
+        kwargs: dict[str, Any] = {
+            "model": config.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": config.max_tokens,
+            "extra_headers": extra_headers or None,
+            "extra_body": extra_body or None,
+        }
+        if config.provider != "anthropic":
+            kwargs["temperature"] = config.temperature
+        response = await client.chat.completions.create(**kwargs)
         return response.choices[0].message.content or ""
 
     return call

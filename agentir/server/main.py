@@ -1,93 +1,70 @@
-"""FastAPI application factory for the AgentIR server."""
+"""FastAPI application for the AgentIR control plane."""
 
 from __future__ import annotations
 
-import logging
-from contextlib import asynccontextmanager
-from typing import AsyncIterator
+from collections.abc import Callable
+from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from agentir.agents.registry import AgentRegistry as AgentReg
-from agentir.artifacts.store import WorkflowArtifactStore
+from agentir.control.service import ControlService
+from agentir.llm.client import create_llm_callable
+from agentir.llm.config import LLMConfig
 from agentir.server.config import ServerConfig
-from agentir.server.routes import router as workflow_router
-from agentir.tools.registry import ToolRegistry
+from agentir.server.routes import router
+from agentir.store.db import ControlStore
 
-logger = logging.getLogger(__name__)
+LLMCall = Callable[[str], str]
 
 
-def create_app(config: ServerConfig | None = None) -> FastAPI:
-    """Create and configure the FastAPI application.
-
-    Args:
-        config: Server configuration. If None, loads from environment.
-
-    Returns:
-        A fully configured FastAPI application.
-    """
-    if config is None:
-        config = ServerConfig.from_env()
-
-    @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        """Initialize services on startup."""
-        # Validate LLM configuration
-        if not config.is_ready():
-            import warnings
-
-            warnings.warn(
-                "LLM configuration is incomplete. "
-                "Set AGENTIR_LLM_PROVIDER, AGENTIR_LLM_API_KEY, "
-                "and AGENTIR_LLM_MODEL environment variables, "
-                "or create a .env file. "
-                "See .env.example for details.",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-
-        # Initialize artifact store
-        logger.info(
-            "Artifact store initialized at %s",
-            config.artifacts_dir.resolve(),
-        )
-
-        # Initialize tool registry
-        tool_registry = ToolRegistry.from_directory(config.tools_dir)
-        app.state.tool_registry = tool_registry
-        logger.info(
-            "Tool registry: %d tools discovered from %s",
-            len(tool_registry.tools),
-            config.tools_dir.resolve(),
-        )
-
-        # Initialize agent registry
-        agent_registry = AgentReg.from_directory(config.agents_dir)
-        app.state.agent_registry = agent_registry
-        logger.info(
-            "Agent registry: %d agents discovered from %s",
-            len(agent_registry.agents),
-            config.agents_dir.resolve(),
-        )
-
-        yield
-
-    app = FastAPI(
-        title=config.title,
-        description=config.description,
-        version=config.version,
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
-        lifespan=lifespan,
+def create_app(
+    config: ServerConfig | None = None,
+    planner_llm: LLMCall | None = None,
+    builder_llm: LLMCall | None = None,
+    temporal_client: Any = None,
+) -> FastAPI:
+    config = config or ServerConfig.from_env()
+    store = ControlStore(
+        config.schema_path,
+        db_path=config.db_path,
+        database_url=config.database_url or None,
     )
 
-    # Store config and artifact store in app state for dependency injection
-    app.state.config = config
-    app.state.artifact_store = WorkflowArtifactStore(config.artifacts_dir)
+    override = planner_llm is not None
+    if planner_llm is None and config.is_ready():
+        planner_llm = create_llm_callable(config.llm)
+    if builder_llm is None and planner_llm is not None:
+        if config.builder_model and config.builder_model != config.llm.model and config.is_ready():
+            builder_cfg = LLMConfig(
+                provider=config.llm.provider,
+                api_key=config.llm.api_key,
+                base_url=config.llm.base_url,
+                model=config.builder_model,
+                temperature=config.llm.temperature,
+                max_tokens=config.llm.max_tokens,
+            )
+            builder_llm = create_llm_callable(builder_cfg)
+        else:
+            builder_llm = planner_llm
 
-    # CORS — allow all origins for development
+    def _missing(_: str) -> str:
+        raise RuntimeError("LLM is not configured")
+
+    service = ControlService(store, planner_llm or _missing, builder_llm or _missing)
+    service.seed_catalog()
+
+    app = FastAPI(title=config.title, description=config.description, version=config.version)
+    app.state.config = config
+    app.state.store = store
+    app.state.service = service
+    app.state.temporal_client = temporal_client
+    app.state.llm_override = planner_llm if override or planner_llm is not _missing else None
+    if planner_llm is None:
+        app.state.llm_override = None
+    elif override or config.is_ready():
+        app.state.llm_override = planner_llm
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -95,18 +72,10 @@ def create_app(config: ServerConfig | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.include_router(router)
 
-    # Register routers
-    app.include_router(workflow_router)
-
-    # Root redirect to docs
     @app.get("/", include_in_schema=False)
-    async def root() -> dict:
-        return {
-            "name": config.title,
-            "version": config.version,
-            "docs": "/docs",
-            "health": "/api/v1/health",
-        }
+    def root() -> dict[str, str]:
+        return {"name": config.title, "version": config.version, "docs": "/docs"}
 
     return app

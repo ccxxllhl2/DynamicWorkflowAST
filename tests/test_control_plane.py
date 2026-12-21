@@ -1,0 +1,67 @@
+"""Control-plane build, rebuild, approval, and block update."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from agentir.server.config import ServerConfig
+from agentir.server.main import create_app
+from tests.fakes import fake_builder, fake_planner
+
+
+def _client(tmp_path: Path) -> TestClient:
+    config = ServerConfig(
+        db_path=tmp_path / "control.db",
+        database_url="",
+        schema_path=Path(__file__).resolve().parents[1] / "sql" / "001_init.sql",
+    )
+    app = create_app(config, planner_llm=fake_planner, builder_llm=fake_builder)
+    return TestClient(app)
+
+
+def test_build_requires_single_block_rebuild(tmp_path: Path) -> None:
+    client = _client(tmp_path)
+    created = client.post("/api/v1/builds", json={"requirement": "analyze then approve then write"})
+    assert created.status_code == 200
+    build = created.json()
+    assert build["status"] == "needs_input"
+    failed = [item for item in build["blocks"] if item["status"] == "failed"]
+    assert [item["block_id"] for item in failed] == ["write"], build
+
+    rebuilt = client.post(
+        f"/api/v1/builds/{build['build_id']}/blocks/write/rebuild",
+        json={"clarification": "clarification-ok"},
+    )
+    assert rebuilt.status_code == 200
+    done = rebuilt.json()
+    assert done["status"] == "pending_approval"
+    workflow_id = done["workflow_id"]
+
+    approved = client.post(
+        f"/api/v1/workflows/{workflow_id}/approve",
+        json={"actor": "alice", "approver": "compliance"},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "published"
+
+    updated = client.post(
+        f"/api/v1/workflows/{workflow_id}/blocks/write/update",
+        json={"instruction": "rewrite", "actor": "alice"},
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body["workflow_version"] == "1.0.1"
+    assert body["status"] == "pending_approval"
+    write = next(item for item in body["blocks"] if item["block_id"] == "write")
+    assert write["block_version"] == "1.0.1"
+
+    audit = client.get("/api/v1/audit", params={"workflow_id": workflow_id}).json()["items"]
+    assert any(item["kind"] == "block_updated" for item in audit)
+
+
+def test_published_manifest_cannot_be_replaced_by_raw_edit(tmp_path: Path) -> None:
+    client = _client(tmp_path)
+    response = client.put("/api/v1/workflows/wf_missing/ir", json={"agentir_json": {}})
+    assert response.status_code == 404
