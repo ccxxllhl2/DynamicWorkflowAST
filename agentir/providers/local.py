@@ -9,8 +9,10 @@ def invoke_local(provider_id: str, instruction: str, payload: dict[str, Any]) ->
     text = str(payload.get("text") or payload.get("input") or "")
     if provider_id == "local.analyst":
         needs_review = "review" in text.lower() or "审批" in text or "合规" in text
+        analysis = f"analyzed:{text[:200]}"
         return {
-            "summary": f"analyzed:{text[:200]}",
+            "analysis": analysis,
+            "summary": analysis,
             "needs_review": needs_review,
             "instruction": instruction,
         }

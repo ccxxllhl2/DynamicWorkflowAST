@@ -9,7 +9,7 @@ AgentIR 是确定性 Agent 工作流的控制面。WorkBuddy、Gemini、飞书�
 - Framework Planner 把需求或文件拆成带契约的工作流框架
 - Block Builder 逐块实现；某一块失败时只重建这一块
 - 已发布 Manifest 只读；变更通过对话更新 block，生成新的 block 版本和工作流版本
-- 运行期由 self-host Temporal 执行
+- 运行期由 self-host Temporal 执行。Worker 是 [`temporal/worker`](./temporal/worker) 里的 TypeScript SDK 进程
 - 在接入外部 Provider 之前，内置 `local.analyst`、`local.writer`、`local.reviewer` 作为同等契约的本地替身
 - 控制面数据保存在 PostgreSQL。建表 SQL 在 [`database/`](./database/)
 - Planner 和 Builder 走 OpenAI 兼容接口。把 `AGENTIR_LLM_PROVIDER` 设为 `deepseek`、`grok`、`openai` 或 `claude`，再在 `.env` 里填写对应厂商的 Key
@@ -24,7 +24,11 @@ cp .env.example .env
 # 在 .env 中设置 DATABASE_URL 后执行：
 # psql "$DATABASE_URL" -f database/001_init.sql
 
-docker compose -f deploy/docker-compose.yml up -d
+temporal/scripts/install.sh
+python3 temporal/scripts/setup_db.py
+temporal/scripts/start_server.sh
+temporal/scripts/ensure_namespace.sh
+temporal/scripts/start_ui.sh
 python3 -m agentir.runtime.worker
 python3 -m agentir.server.cli --host 127.0.0.1 --port 8000
 
@@ -32,7 +36,8 @@ cd ui && npm install && npm run dev
 ```
 
 前端：http://localhost:5173  
-接口文档：http://localhost:8000/docs
+接口文档：http://localhost:8000/docs  
+Temporal UI：http://localhost:8080
 
 ```bash
 pytest
