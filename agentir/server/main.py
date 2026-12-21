@@ -25,7 +25,11 @@ def create_app(
     temporal_client: Any = None,
 ) -> FastAPI:
     config = config or ServerConfig.from_env()
-    store = ControlStore(config.db_path, config.schema_path)
+    store = ControlStore(
+        config.schema_path,
+        db_path=config.db_path,
+        database_url=config.database_url or None,
+    )
 
     override = planner_llm is not None
     if planner_llm is None and config.is_ready():

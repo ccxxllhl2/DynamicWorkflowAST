@@ -11,6 +11,7 @@ The development spec is [docs/SPEC.md](./docs/SPEC.md).
 - Published manifests are read-only; changes happen by conversational block update, which creates a new block version and workflow version
 - Runtime execution goes through self-hosted Temporal
 - A local provider stand-in (`local.analyst`, `local.writer`, `local.reviewer`) is registered until an external provider is connected
+- Control-plane state is stored in PostgreSQL. Schema files live in [`database/`](./database/)
 
 ## Local start
 
@@ -19,6 +20,8 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
+# Set DATABASE_URL in .env, then apply schema:
+# psql "$DATABASE_URL" -f database/001_init.sql
 
 docker compose -f deploy/docker-compose.yml up -d
 python3 -m agentir.runtime.worker

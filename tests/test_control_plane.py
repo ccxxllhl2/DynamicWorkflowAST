@@ -14,6 +14,7 @@ from tests.fakes import fake_builder, fake_planner
 def _client(tmp_path: Path) -> TestClient:
     config = ServerConfig(
         db_path=tmp_path / "control.db",
+        database_url="",
         schema_path=Path(__file__).resolve().parents[1] / "sql" / "001_init.sql",
     )
     app = create_app(config, planner_llm=fake_planner, builder_llm=fake_builder)

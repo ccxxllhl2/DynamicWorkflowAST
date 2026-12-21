@@ -28,7 +28,10 @@ class ServerConfig:
     host: str = "0.0.0.0"
     port: int = 8000
     db_path: Path = field(default_factory=lambda: Path.cwd() / "data" / "control.db")
-    schema_path: Path = field(default_factory=lambda: Path(__file__).resolve().parents[2] / "sql" / "001_init.sql")
+    database_url: str = ""
+    schema_path: Path = field(
+        default_factory=lambda: Path(__file__).resolve().parents[2] / "database" / "001_init.sql"
+    )
     temporal_address: str = "localhost:7233"
     title: str = "AgentIR Control Plane"
     description: str = "Build, approve, and run deterministic AgentIR workflows."
@@ -39,12 +42,22 @@ class ServerConfig:
         _load_dotenv()
         llm = LLMConfig.from_env()
         db = os.getenv("AGENTIR_DB_PATH", "")
+        database_url = str(
+            overrides.get(
+                "database_url",
+                os.getenv("DATABASE_URL") or os.getenv("AGENTIR_DATABASE_URL") or "",
+            )
+        )
+        repo = Path(__file__).resolve().parents[2]
+        default_schema = repo / ("database" if database_url else "sql") / "001_init.sql"
         return cls(
             llm=llm,
             builder_model=os.getenv("AGENTIR_BUILDER_MODEL", llm.model),
             host=str(overrides.get("host", os.getenv("AGENTIR_HOST", "0.0.0.0"))),
             port=int(overrides.get("port", os.getenv("AGENTIR_PORT", "8000"))),
             db_path=Path(overrides.get("db_path", db or (Path.cwd() / "data" / "control.db"))),
+            database_url=database_url,
+            schema_path=Path(overrides.get("schema_path", default_schema)),
             temporal_address=str(overrides.get("temporal_address", os.getenv("TEMPORAL_ADDRESS", "localhost:7233"))),
         )
 

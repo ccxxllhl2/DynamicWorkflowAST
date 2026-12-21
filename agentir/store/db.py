@@ -1,4 +1,4 @@
-"""SQLite control-plane store."""
+"""Control-plane store. PostgreSQL is the application database; SQLite remains for isolated tests."""
 
 from __future__ import annotations
 
@@ -18,53 +18,98 @@ def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
 
 
+def _split_sql(script: str) -> list[str]:
+    statements: list[str] = []
+    for chunk in script.split(";"):
+        statement = "\n".join(
+            line for line in chunk.splitlines() if not line.strip().startswith("--")
+        ).strip()
+        if statement:
+            statements.append(statement)
+    return statements
+
+
 class ControlStore:
-    def __init__(self, db_path: Path, schema_path: Path) -> None:
-        self.db_path = db_path
+    def __init__(
+        self,
+        schema_path: Path,
+        db_path: Path | None = None,
+        database_url: str | None = None,
+    ) -> None:
         self.schema_path = schema_path
-        db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.db_path = db_path
+        self.database_url = (database_url or "").strip()
+        self.postgres = self.database_url.startswith(("postgres://", "postgresql://"))
+        if self.postgres:
+            if not self.database_url:
+                raise ValueError("DATABASE_URL is required for PostgreSQL")
+        else:
+            if self.db_path is None:
+                raise ValueError("db_path is required when DATABASE_URL is not set")
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self) -> Any:
+        if self.postgres:
+            import psycopg
+            from psycopg.rows import dict_row
+
+            return psycopg.connect(self.database_url, row_factory=dict_row)
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
+    def _sql(self, sql: str) -> str:
+        if self.postgres:
+            return sql.replace("?", "%s")
+        return sql
+
     def _init_schema(self) -> None:
         sql = self.schema_path.read_text(encoding="utf-8")
         with self._connect() as conn:
-            conn.executescript(sql)
+            if self.postgres:
+                with conn.cursor() as cur:
+                    for statement in _split_sql(sql):
+                        cur.execute(statement)
+            else:
+                conn.executescript(sql)
 
     def upsert_provider(self, provider_id: str, kind: str, display_name: str) -> None:
         with self._connect() as conn:
             conn.execute(
-                """
+                self._sql(
+                    """
                 INSERT INTO providers (provider_id, kind, display_name, config_json)
                 VALUES (?, ?, ?, '{}')
                 ON CONFLICT(provider_id) DO UPDATE SET kind = excluded.kind, display_name = excluded.display_name
-                """,
+                """
+                ),
                 (provider_id, kind, display_name),
             )
 
     def upsert_tool(self, tool_id: str, display_name: str) -> None:
         with self._connect() as conn:
             conn.execute(
-                """
+                self._sql(
+                    """
                 INSERT INTO tools (tool_id, display_name) VALUES (?, ?)
                 ON CONFLICT(tool_id) DO UPDATE SET display_name = excluded.display_name
-                """,
+                """
+                ),
                 (tool_id, display_name),
             )
 
     def list_providers(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT provider_id, kind, display_name FROM providers ORDER BY provider_id").fetchall()
+            rows = conn.execute(
+                self._sql("SELECT provider_id, kind, display_name FROM providers ORDER BY provider_id")
+            ).fetchall()
         return [dict(row) for row in rows]
 
     def list_tools(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT tool_id, display_name FROM tools ORDER BY tool_id").fetchall()
+            rows = conn.execute(self._sql("SELECT tool_id, display_name FROM tools ORDER BY tool_id")).fetchall()
         return [dict(row) for row in rows]
 
     def provider_ids(self) -> set[str]:
@@ -76,14 +121,16 @@ class ControlStore:
     def save_workflow(self, manifest: dict[str, Any]) -> None:
         with self._connect() as conn:
             conn.execute(
-                """
+                self._sql(
+                    """
                 INSERT INTO workflows (workflow_id, workflow_version, name, status, manifest_json, created_at)
                 VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(workflow_id, workflow_version) DO UPDATE SET
                     name = excluded.name,
                     status = excluded.status,
                     manifest_json = excluded.manifest_json
-                """,
+                """
+                ),
                 (
                     manifest["workflow_id"],
                     manifest["workflow_version"],
@@ -98,17 +145,21 @@ class ControlStore:
         with self._connect() as conn:
             if version:
                 row = conn.execute(
-                    "SELECT manifest_json FROM workflows WHERE workflow_id = ? AND workflow_version = ?",
+                    self._sql(
+                        "SELECT manifest_json FROM workflows WHERE workflow_id = ? AND workflow_version = ?"
+                    ),
                     (workflow_id, version),
                 ).fetchone()
             else:
                 row = conn.execute(
-                    """
+                    self._sql(
+                        """
                     SELECT manifest_json FROM workflows
                     WHERE workflow_id = ?
                     ORDER BY created_at DESC
                     LIMIT 1
-                    """,
+                    """
+                    ),
                     (workflow_id,),
                 ).fetchone()
         if row is None:
@@ -118,12 +169,14 @@ class ControlStore:
     def latest_published(self, workflow_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
             row = conn.execute(
-                """
+                self._sql(
+                    """
                 SELECT manifest_json FROM workflows
                 WHERE workflow_id = ? AND status = 'published'
                 ORDER BY created_at DESC
                 LIMIT 1
-                """,
+                """
+                ),
                 (workflow_id,),
             ).fetchone()
         if row is None:
@@ -133,24 +186,28 @@ class ControlStore:
     def list_workflows(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
-                """
+                self._sql(
+                    """
                 SELECT workflow_id, workflow_version, name, status, created_at
                 FROM workflows
                 ORDER BY created_at DESC
                 """
+                )
             ).fetchall()
         return [dict(row) for row in rows]
 
     def save_block(self, workflow_id: str, definition: dict[str, Any], status: str) -> None:
         with self._connect() as conn:
             conn.execute(
-                """
+                self._sql(
+                    """
                 INSERT INTO blocks (block_id, block_version, workflow_id, definition_json, status, created_at)
                 VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(block_id, block_version) DO UPDATE SET
                     definition_json = excluded.definition_json,
                     status = excluded.status
-                """,
+                """
+                ),
                 (
                     definition["block_id"],
                     definition["block_version"],
@@ -165,10 +222,12 @@ class ControlStore:
         build_id = new_id("bld")
         with self._connect() as conn:
             conn.execute(
-                """
+                self._sql(
+                    """
                 INSERT INTO builds (build_id, requirement, file_text, status, created_at)
                 VALUES (?, ?, ?, 'planning', ?)
-                """,
+                """
+                ),
                 (build_id, requirement, file_text, utc_now()),
             )
         return build_id
@@ -185,13 +244,15 @@ class ControlStore:
         assignments = ", ".join(f"{key} = ?" for key in encoded)
         values = list(encoded.values()) + [build_id]
         with self._connect() as conn:
-            conn.execute(f"UPDATE builds SET {assignments} WHERE build_id = ?", values)
+            conn.execute(self._sql(f"UPDATE builds SET {assignments} WHERE build_id = ?"), values)
 
     def get_build(self, build_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
-            row = conn.execute("SELECT * FROM builds WHERE build_id = ?", (build_id,)).fetchone()
+            row = conn.execute(self._sql("SELECT * FROM builds WHERE build_id = ?"), (build_id,)).fetchone()
             blocks = conn.execute(
-                "SELECT block_id, status, definition_json, error, question FROM build_blocks WHERE build_id = ?",
+                self._sql(
+                    "SELECT block_id, status, definition_json, error, question FROM build_blocks WHERE build_id = ?"
+                ),
                 (build_id,),
             ).fetchall()
         if row is None:
@@ -218,7 +279,8 @@ class ControlStore:
     ) -> None:
         with self._connect() as conn:
             conn.execute(
-                """
+                self._sql(
+                    """
                 INSERT INTO build_blocks (build_id, block_id, status, definition_json, error, question)
                 VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(build_id, block_id) DO UPDATE SET
@@ -226,7 +288,8 @@ class ControlStore:
                     definition_json = excluded.definition_json,
                     error = excluded.error,
                     question = excluded.question
-                """,
+                """
+                ),
                 (
                     build_id,
                     block_id,
@@ -240,7 +303,8 @@ class ControlStore:
     def save_run(self, run: dict[str, Any]) -> None:
         with self._connect() as conn:
             conn.execute(
-                """
+                self._sql(
+                    """
                 INSERT INTO runs (
                     run_id, workflow_id, workflow_version, temporal_workflow_id,
                     status, input_json, result_json, created_at
@@ -248,7 +312,8 @@ class ControlStore:
                 ON CONFLICT(run_id) DO UPDATE SET
                     status = excluded.status,
                     result_json = excluded.result_json
-                """,
+                """
+                ),
                 (
                     run["run_id"],
                     run["workflow_id"],
@@ -263,7 +328,7 @@ class ControlStore:
 
     def get_run(self, run_id: str) -> dict[str, Any] | None:
         with self._connect() as conn:
-            row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+            row = conn.execute(self._sql("SELECT * FROM runs WHERE run_id = ?"), (run_id,)).fetchone()
         if row is None:
             return None
         data = dict(row)
@@ -284,11 +349,13 @@ class ControlStore:
         event_id = new_id("aud")
         with self._connect() as conn:
             conn.execute(
-                """
+                self._sql(
+                    """
                 INSERT INTO audit_events (
                     event_id, kind, workflow_id, workflow_version, summary, diff_json, actor, approver, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
+                """
+                ),
                 (
                     event_id,
                     kind,
@@ -307,11 +374,11 @@ class ControlStore:
         with self._connect() as conn:
             if workflow_id:
                 rows = conn.execute(
-                    "SELECT * FROM audit_events WHERE workflow_id = ? ORDER BY created_at DESC",
+                    self._sql("SELECT * FROM audit_events WHERE workflow_id = ? ORDER BY created_at DESC"),
                     (workflow_id,),
                 ).fetchall()
             else:
-                rows = conn.execute("SELECT * FROM audit_events ORDER BY created_at DESC").fetchall()
+                rows = conn.execute(self._sql("SELECT * FROM audit_events ORDER BY created_at DESC")).fetchall()
         events = []
         for row in rows:
             item = dict(row)

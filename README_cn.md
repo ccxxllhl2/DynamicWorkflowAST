@@ -11,6 +11,7 @@ AgentIR 是确定性 Agent 工作流的控制面。WorkBuddy、Gemini、飞书�
 - 已发布 Manifest 只读；变更通过对话更新 block，生成新的 block 版本和工作流版本
 - 运行期由 self-host Temporal 执行
 - 在接入外部 Provider 之前，内置 `local.analyst`、`local.writer`、`local.reviewer` 作为同等契约的本地替身
+- 控制面数据保存在 PostgreSQL。建表 SQL 在 [`database/`](./database/)
 
 ## 本地启动
 
@@ -19,6 +20,8 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env
+# 在 .env 中设置 DATABASE_URL 后执行：
+# psql "$DATABASE_URL" -f database/001_init.sql
 
 docker compose -f deploy/docker-compose.yml up -d
 python3 -m agentir.runtime.worker

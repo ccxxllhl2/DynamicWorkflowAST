@@ -58,6 +58,7 @@ def health(request: Request) -> dict[str, Any]:
         "status": "ok",
         "temporal_address": config.temporal_address,
         "llm_ready": config.is_ready(),
+        "database": "postgresql" if config.database_url else "sqlite",
     }
 
 
