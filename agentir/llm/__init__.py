@@ -1,7 +1,7 @@
 """LLM Configuration module — provider settings, API clients, agent configs.
 
 Compatible with all major LLM providers via OpenAI-compatible API:
-OpenAI, DeepSeek, Anthropic, Ollama, Groq, Together, vLLM, and custom endpoints.
+OpenAI, DeepSeek, Claude, Grok, Groq, Ollama, Together, vLLM, and custom endpoints.
 """
 
 from agentir.llm.config import AgentConfig, LLMConfig, ProviderName
