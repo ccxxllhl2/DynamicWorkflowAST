@@ -26,6 +26,17 @@ function AgentNodeView({ data, selected }: NodeProps) {
   );
 }
 
+function HitlNodeView({ data, selected }: NodeProps) {
+  return (
+    <div className={`rf-node tool-node ${selected ? "selected-node" : ""}`}>
+      <Handle type="target" position={Position.Top} />
+      <div className="node-icon">✋</div>
+      <div className="node-label">{data.label as string}</div>
+      <Handle type="source" position={Position.Bottom} />
+    </div>
+  );
+}
+
 function ToolNodeView({ data, selected }: NodeProps) {
   return (
     <div className={`rf-node tool-node ${selected ? "selected-node" : ""}`}>
@@ -83,6 +94,7 @@ function HelperNodeView({ data }: NodeProps) {
 const nodeTypes = {
   agent: AgentNodeView,
   tool: ToolNodeView,
+  hitl: HitlNodeView,
   subworkflow: SubWorkflowNodeView,
   condition: ConditionNodeView,
   loop: LoopNodeView,

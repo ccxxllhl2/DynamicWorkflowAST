@@ -368,4 +368,4 @@ MVP 完成时，应能在本地或 POC 环境演示：
 
 - `.ailog/README.md`：编码日志规则
 - `AGENTS.md`：给编码代理的系统提示词
-- `README.md` / `README_cn.md`：当前演示内核的启动说明（描述的是现状，不是本规格的完成态）
+- `README.md` / `README_cn.md`：本地启动说明

@@ -1,0 +1,47 @@
+{
+  "name": "review_pipeline",
+  "description": "Analyze input, wait for human approval, then write the result.",
+  "clauses": [
+    "analyze the input",
+    "ask for approval",
+    "write the result"
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "text": { "type": "string" }
+    },
+    "required": ["text"]
+  },
+  "output_schema": { "type": "object" },
+  "slots": [
+    {
+      "block_id": "analyze",
+      "kind": "agent",
+      "provider_hint": "local.analyst",
+      "input_schema": { "type": "object" },
+      "output_schema": { "type": "object" }
+    },
+    {
+      "block_id": "approve",
+      "kind": "hitl",
+      "input_schema": { "type": "object" },
+      "output_schema": { "type": "object" }
+    },
+    {
+      "block_id": "write",
+      "kind": "agent",
+      "provider_hint": "local.writer",
+      "input_schema": { "type": "object" },
+      "output_schema": { "type": "object" }
+    }
+  ],
+  "root": {
+    "type": "sequence",
+    "steps": [
+      { "type": "ref", "block_id": "analyze" },
+      { "type": "ref", "block_id": "approve" },
+      { "type": "ref", "block_id": "write" }
+    ]
+  }
+}

@@ -1,86 +1,60 @@
-/** API client for the AgentIR backend. */
+const BASE = "";
 
-const API_BASE = "http://localhost:8000/api/v1";
-
-import type {
-  WorkflowListResponse,
-  WorkflowDetailResponse,
-  WorkflowGenerateResponse,
-  WorkflowRunResponse,
-  RunHistoryResponse,
-  ToolInfo,
-  WorkflowUpdateIRRequest,
-  WorkflowUpdateIRResponse,
-} from "../types";
-
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${url}`, options);
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+    ...init,
+  });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`API ${res.status}: ${text}`);
+    try {
+      const body = JSON.parse(text) as { detail?: unknown };
+      if (typeof body.detail === "string") throw new Error(body.detail);
+      if (Array.isArray(body.detail)) {
+        const first = body.detail[0] as { msg?: string } | undefined;
+        throw new Error(first?.msg || text);
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message !== text) throw err;
+    }
+    throw new Error(text);
   }
-  return res.json();
+  return res.json() as Promise<T>;
 }
 
-export function listWorkflows(offset = 0, limit = 50): Promise<WorkflowListResponse> {
-  return request<WorkflowListResponse>(`/workflows?offset=${offset}&limit=${limit}`);
-}
-
-export function getWorkflow(workflowId: string): Promise<WorkflowDetailResponse> {
-  return request<WorkflowDetailResponse>(`/workflows/${workflowId}`);
-}
-
-export function generateWorkflow(
-  requirement: string,
-  options?: Record<string, unknown>
-): Promise<WorkflowGenerateResponse> {
-  return request<WorkflowGenerateResponse>("/workflows/generate", {
+export const listWorkflows = () => request<{ items: import("../types").WorkflowListItem[] }>("/api/v1/workflows");
+export const getWorkflow = (id: string, version?: string) =>
+  request<import("../types").WorkflowManifest>(
+    `/api/v1/workflows/${id}${version ? `?version=${encodeURIComponent(version)}` : ""}`,
+  );
+export const createBuild = (requirement: string, file_text: string) =>
+  request<import("../types").BuildRecord>("/api/v1/builds", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ requirement, options }),
+    body: JSON.stringify({ requirement, file_text }),
   });
-}
-
-export function runWorkflow(
-  workflowId: string,
-  inputText = "",
-  timeoutSeconds = 300
-): Promise<WorkflowRunResponse> {
-  return request<WorkflowRunResponse>(`/workflows/${workflowId}/run`, {
+export const rebuildBlock = (buildId: string, blockId: string, clarification: string) =>
+  request<import("../types").BuildRecord>(`/api/v1/builds/${buildId}/blocks/${blockId}/rebuild`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ input_text: inputText, timeout_seconds: timeoutSeconds }),
+    body: JSON.stringify({ clarification }),
   });
-}
-
-export function getRunHistory(workflowId: string): Promise<RunHistoryResponse> {
-  return request<RunHistoryResponse>(`/workflows/${workflowId}/runs`);
-}
-
-export function listTools(): Promise<ToolInfo[]> {
-  return request<ToolInfo[]>("/tools");
-}
-
-// ---- Phase 3: IR Update ----
-
-export function updateWorkflowIR(
-  workflowId: string,
-  payload: WorkflowUpdateIRRequest
-): Promise<WorkflowUpdateIRResponse> {
-  return request<WorkflowUpdateIRResponse>(`/workflows/${workflowId}/ir`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-}
-
-export function validateWorkflowIR(
-  workflowId: string,
-  payload: WorkflowUpdateIRRequest
-): Promise<WorkflowUpdateIRRequest> {
-  return request<WorkflowUpdateIRRequest>(`/workflows/${workflowId}/ir/validate`, {
+export const approveWorkflow = (id: string) =>
+  request<import("../types").WorkflowManifest>(`/api/v1/workflows/${id}/approve`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ actor: "operator", approver: "compliance" }),
   });
-}
+export const updateBlock = (id: string, blockId: string, instruction: string) =>
+  request<import("../types").WorkflowManifest>(`/api/v1/workflows/${id}/blocks/${blockId}/update`, {
+    method: "POST",
+    body: JSON.stringify({ instruction, actor: "operator" }),
+  });
+export const startRun = (id: string, text: string) =>
+  request<{ run_id: string; status: string }>(`/api/v1/workflows/${id}/runs`, {
+    method: "POST",
+    body: JSON.stringify({ input: { text } }),
+  });
+export const getRun = (runId: string) => request<Record<string, unknown>>(`/api/v1/runs/${runId}`);
+export const signalRun = (runId: string, blockId: string) =>
+  request(`/api/v1/runs/${runId}/signals`, {
+    method: "POST",
+    body: JSON.stringify({ block_id: blockId, approved: true, notes: "approved in UI" }),
+  });

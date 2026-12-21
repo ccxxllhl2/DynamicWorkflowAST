@@ -1,309 +1,187 @@
-import { useState, useEffect, useCallback } from "react";
-import { listWorkflows, getWorkflow, updateWorkflowIR } from "./api/client";
-import type {
-  WorkflowListItem,
-  WorkflowDetailResponse,
-  SelectedNode,
-  IRNode,
-} from "./types";
-import { useUndoRedo } from "./utils/useUndoRedo";
+import { useCallback, useEffect, useState } from "react";
+import {
+  approveWorkflow,
+  createBuild,
+  getRun,
+  getWorkflow,
+  listWorkflows,
+  rebuildBlock,
+  signalRun,
+  startRun,
+  updateBlock,
+} from "./api/client";
 import WorkflowGraph from "./components/WorkflowGraph";
-import RunPanel from "./components/RunPanel";
-import GeneratePanel from "./components/GeneratePanel";
-import PropertyPanel from "./components/PropertyPanel";
+import type { BuildRecord, WorkflowListItem, WorkflowManifest } from "./types";
 import "./App.css";
 
 export default function App() {
   const [workflows, setWorkflows] = useState<WorkflowListItem[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<WorkflowDetailResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [selected, setSelected] = useState<WorkflowListItem | null>(null);
+  const [manifest, setManifest] = useState<WorkflowManifest | null>(null);
+  const [requirement, setRequirement] = useState("");
+  const [fileText, setFileText] = useState("");
+  const [build, setBuild] = useState<BuildRecord | null>(null);
+  const [clarification, setClarification] = useState("");
+  const [blockId, setBlockId] = useState("write");
+  const [runText, setRunText] = useState("please review the contract");
+  const [runInfo, setRunInfo] = useState("");
+  const [error, setError] = useState("");
 
-  // Phase 3: editing state with undo/redo
-  const irHistory = useUndoRedo<IRNode | null>(null);
-  const [selectedNode, setSelectedNode] = useState<SelectedNode | null>(null);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [saveError, setSaveError] = useState("");
-  const [showDiff, setShowDiff] = useState(false);
-
-  const editingIR = irHistory.value;
-
-  const loadList = useCallback(async () => {
-    try {
-      const data = await listWorkflows();
-      setWorkflows(data.items);
-    } catch {
-      // backend not reachable
-    }
+  const refresh = useCallback(async () => {
+    const data = await listWorkflows();
+    setWorkflows(data.items);
   }, []);
 
   useEffect(() => {
-    loadList();
-  }, [loadList]);
+    refresh().catch((err: Error) => setError(err.message));
+  }, [refresh]);
 
-  useEffect(() => {
-    if (selectedId) {
-      setLoading(true);
-      getWorkflow(selectedId)
-        .then((d) => {
-          setDetail(d);
-          if (d.agentir_json?.root) {
-            const root = d.agentir_json.root as IRNode;
-            irHistory.resetHistory(root);
-          } else {
-            irHistory.resetHistory(null);
-          }
-          setSelectedNode(null);
-          setSaveStatus("idle");
-          setSaveError("");
-          setShowDiff(false);
-        })
-        .catch(() => {
-          setDetail(null);
-          irHistory.resetHistory(null);
-        })
-        .finally(() => setLoading(false));
-    } else {
-      setDetail(null);
-      irHistory.resetHistory(null);
-      setSelectedNode(null);
+  async function openWorkflow(item: WorkflowListItem) {
+    setSelected(item);
+    setManifest(await getWorkflow(item.workflow_id, item.workflow_version));
+  }
+
+  async function onBuild() {
+    setError("");
+    if (!requirement.trim()) {
+      setError("请先填写需求");
+      return;
     }
-  }, [selectedId]);
-
-  function handleGenerated(workflowId: string) {
-    loadList();
-    setSelectedId(workflowId);
-  }
-
-  function handleIRChange(newRoot: IRNode) {
-    irHistory.pushState(newRoot);
-  }
-
-  function handleRegenerateGraph() {
-    if (editingIR) {
-      irHistory.pushState({ ...editingIR });
-    }
-  }
-
-  function handleUndo() {
-    irHistory.undo();
-  }
-
-  function handleRedo() {
-    irHistory.redo();
-  }
-
-  function handleShowDiff() {
-    if (!editingIR || !detail?.agentir_json?.root) return;
-    setShowDiff(true);
-  }
-
-  async function handleSave() {
-    if (!selectedId || !editingIR || !detail?.agentir_json) return;
-
-    setSaveStatus("saving");
-    setSaveError("");
-
-    const updatedAgentIR = {
-      ...detail.agentir_json,
-      root: editingIR,
-    };
-
     try {
-      const result = await updateWorkflowIR(selectedId, {
-        agentir_json: updatedAgentIR as Record<string, unknown>,
-      });
-
-      if (result.success) {
-        setSaveStatus("saved");
-        const newDetail = await getWorkflow(selectedId);
-        setDetail(newDetail);
-        if (newDetail.agentir_json?.root) {
-          irHistory.resetHistory(newDetail.agentir_json.root as IRNode);
-        }
-        setShowDiff(false);
-        setTimeout(() => setSaveStatus("idle"), 2000);
-      } else {
-        const errs = [
-          ...(result.validation_report?.errors?.map((e) => JSON.stringify(e)) ?? []),
-          ...(result.compilation_errors ?? []),
-        ].join("; ");
-        setSaveError(errs || "Update failed");
-        setSaveStatus("error");
+      const record = await createBuild(requirement, fileText);
+      setBuild(record);
+      await refresh();
+      if (record.workflow_id) {
+        const latest = (await listWorkflows()).items.find((item) => item.workflow_id === record.workflow_id);
+        if (latest) await openWorkflow(latest);
       }
     } catch (err) {
-      setSaveError(String(err));
-      setSaveStatus("error");
+      setError(err instanceof Error ? err.message : String(err));
     }
   }
 
-  const hasIR = !!(detail?.agentir_json?.root && editingIR);
-  const originalIR = detail?.agentir_json?.root as IRNode | undefined;
-
-  // Keyboard shortcuts
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key === "z" && !e.shiftKey) {
-        e.preventDefault();
-        irHistory.undo();
-      } else if (mod && (e.key === "y" || (e.key === "z" && e.shiftKey))) {
-        e.preventDefault();
-        irHistory.redo();
-      }
+  async function onRebuild() {
+    if (!build) return;
+    setError("");
+    try {
+      const record = await rebuildBlock(build.build_id, blockId, clarification);
+      setBuild(record);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [irHistory.undo, irHistory.redo]);
+  }
+
+  async function onApprove() {
+    if (!manifest) return;
+    setManifest(await approveWorkflow(manifest.workflow_id));
+    await refresh();
+  }
+
+  async function onUpdate() {
+    if (!manifest) return;
+    setError("");
+    try {
+      const next = await updateBlock(manifest.workflow_id, blockId, clarification);
+      setManifest(next);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function onRun() {
+    if (!manifest) return;
+    setError("");
+    try {
+      const started = await startRun(manifest.workflow_id, runText);
+      setRunInfo(`run ${started.run_id} ${started.status}`);
+      const current = await getRun(started.run_id);
+      setRunInfo(JSON.stringify(current, null, 2));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function onSignal() {
+    const match = runInfo.match(/"run_id": "([^"]+)"/);
+    if (!match) return;
+    await signalRun(match[1], "approve");
+    setRunInfo(JSON.stringify(await getRun(match[1]), null, 2));
+  }
 
   return (
     <div className="app">
       <header className="header">
-        <h1>AgentIR — Workflow Dashboard</h1>
-        <div className="header-actions">
-          {hasIR && (
-            <>
-              <button
-                className="btn-icon"
-                onClick={handleUndo}
-                disabled={!irHistory.canUndo}
-                title="Undo (Ctrl+Z)"
-              >
-                ↩
-              </button>
-              <button
-                className="btn-icon"
-                onClick={handleRedo}
-                disabled={!irHistory.canRedo}
-                title="Redo (Ctrl+Y)"
-              >
-                ↪
-              </button>
-              <button className="btn-outline" onClick={handleShowDiff} title="Preview changes">
-                Diff
-              </button>
-              <button
-                className="btn-primary btn-save"
-                onClick={handleSave}
-                disabled={saveStatus === "saving"}
-              >
-                {saveStatus === "saving"
-                  ? "Saving..."
-                  : saveStatus === "saved"
-                    ? "✓ Saved"
-                    : "Save Changes"}
-              </button>
-            </>
-          )}
-          <GeneratePanel onGenerated={handleGenerated} />
-        </div>
+        <h1>AgentIR Control Plane</h1>
+        <span>只读流程 · 对话更新 block · Temporal 执行</span>
       </header>
-
       <div className="main">
         <aside className="sidebar">
-          <h2>Workflows</h2>
-          {workflows.length === 0 ? (
-            <p className="hint">
-              No workflows yet. Click "+ Generate Workflow" to create one.
-            </p>
-          ) : (
-            <ul className="wf-list">
-              {workflows.map((wf) => (
-                <li
-                  key={wf.workflow_id}
-                  className={`wf-item ${selectedId === wf.workflow_id ? "selected" : ""}`}
-                  onClick={() => setSelectedId(wf.workflow_id)}
-                >
-                  <div className="wf-name">{wf.name || wf.workflow_id}</div>
-                  <div className="wf-meta">
-                    <span className={`status-tag status-${wf.status}`}>
-                      {wf.status}
-                    </span>
-                    <span className="wf-date">
-                      {wf.created_at.slice(0, 10)}
-                    </span>
-                  </div>
-                  {wf.error && <div className="wf-error">{wf.error}</div>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </aside>
-
-        <section className="content">
-          {saveStatus === "error" && saveError && (
-            <div className="save-error-bar">
-              <span>⚠ Save failed: {saveError}</span>
-              <button onClick={() => setSaveStatus("idle")}>✕</button>
-            </div>
-          )}
-
-          {loading && <div className="loading">Loading...</div>}
-          {!selectedId && !loading && (
-            <div className="empty-state">
-              <p>Select a workflow from the sidebar, or generate a new one.</p>
-            </div>
-          )}
-
-          {detail && editingIR && (
-            <>
-              <div className="graph-with-panel">
-                <div className="graph-section">
-                  <WorkflowGraph
-                    ir={editingIR}
-                    onNodeSelect={setSelectedNode}
-                  />
+          <h2>工作流</h2>
+          <ul className="wf-list">
+            {workflows.map((item) => (
+              <li
+                key={`${item.workflow_id}-${item.workflow_version}`}
+                className={`wf-item ${selected?.workflow_version === item.workflow_version && selected.workflow_id === item.workflow_id ? "selected" : ""}`}
+                onClick={() => openWorkflow(item).catch((err: Error) => setError(err.message))}
+              >
+                <div className="wf-name">{item.name}</div>
+                <div className="wf-meta">
+                  <span>{item.workflow_version}</span>
+                  <span className={`status-tag status-${item.status}`}>{item.status}</span>
                 </div>
-                <PropertyPanel
-                  selected={selectedNode}
-                  rootIR={editingIR}
-                  onIRChange={handleIRChange}
-                  onClearSelection={() => setSelectedNode(null)}
-                  onRegenerateGraph={handleRegenerateGraph}
-                />
+              </li>
+            ))}
+          </ul>
+        </aside>
+        <section className="content">
+          <div className="panel">
+            <h2>发起构建</h2>
+            <textarea value={requirement} onChange={(e) => setRequirement(e.target.value)} placeholder="描述复杂需求" />
+            <textarea value={fileText} onChange={(e) => setFileText(e.target.value)} placeholder="可选：粘贴文件内容" />
+            <button onClick={onBuild}>构建工作流</button>
+            {build && (
+              <div>
+                <p>构建状态：{build.status}</p>
+                {build.questions?.map((item) => (
+                  <p key={item.block_id}>
+                    {item.block_id}: {item.question}
+                  </p>
+                ))}
+                <input value={blockId} onChange={(e) => setBlockId(e.target.value)} placeholder="block_id" />
+                <input value={clarification} onChange={(e) => setClarification(e.target.value)} placeholder="只补充这一块" />
+                <button onClick={onRebuild}>重建该 block</button>
               </div>
-              <RunPanel
-                workflowId={detail.workflow_id}
-                status={detail.status}
-              />
+            )}
+          </div>
+          {manifest && (
+            <>
+              <div className="graph-wrap">
+                <WorkflowGraph ir={manifest.root} />
+              </div>
+              <div className="panel">
+                <p>
+                  {manifest.name} · {manifest.workflow_version} · {manifest.status}
+                </p>
+                <button onClick={onApprove} disabled={manifest.status === "published"}>
+                  签核发布
+                </button>
+                <button onClick={onUpdate} disabled={manifest.status !== "published"}>
+                  对话更新 block
+                </button>
+                <input value={runText} onChange={(e) => setRunText(e.target.value)} />
+                <button onClick={onRun} disabled={manifest.status !== "published"}>
+                  在 Temporal 上运行
+                </button>
+                <button onClick={onSignal}>提交 HITL 通过</button>
+                <pre>{runInfo}</pre>
+              </div>
             </>
           )}
-
-          {detail && !editingIR && !loading && (
-            <div className="empty-state">
-              <p>Workflow "{detail.name}" has no AgentIR data.</p>
-            </div>
-          )}
+          {error && <p className="wf-error">{error}</p>}
         </section>
       </div>
-
-      {/* IR Diff Modal */}
-      {showDiff && editingIR && originalIR && (
-        <div className="modal-overlay" onClick={() => setShowDiff(false)}>
-          <div className="modal diff-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="diff-header">
-              <h3>Changes Preview</h3>
-              <button className="btn-close" onClick={() => setShowDiff(false)}>✕</button>
-            </div>
-            <div className="diff-body">
-              <div className="diff-pane">
-                <h4>Original (saved)</h4>
-                <pre>{JSON.stringify(originalIR, null, 2)}</pre>
-              </div>
-              <div className="diff-pane">
-                <h4>Modified (current)</h4>
-                <pre>{JSON.stringify(editingIR, null, 2)}</pre>
-              </div>
-            </div>
-            <div className="modal-actions">
-              <button onClick={() => setShowDiff(false)}>Close</button>
-              <button className="btn-primary" onClick={() => { setShowDiff(false); handleSave(); }}>
-                Save Changes
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

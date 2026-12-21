@@ -12,7 +12,8 @@ venv/
 # Environment (secrets)
 .env
 
-# Generated Artifacts
+# Control-plane database and local runtime state
+data/
 artifacts/
 
 # Frontend
