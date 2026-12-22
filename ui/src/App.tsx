@@ -42,8 +42,13 @@ function progressText(build: BuildRecord | null, manifest: WorkflowManifest | nu
   if (build.status === "building") {
     const total = build.framework?.slots?.length || build.blocks.length || 0;
     const done = build.blocks.filter((item) => item.status === "built").length;
-    const current = build.framework?.slots?.find((slot) => !build.blocks.some((item) => item.block_id === slot.block_id));
-    return `Building blocks: ${done} of ${total || "?"} done${current ? `. Now building ${current.block_id}` : ""}.`;
+    const building = (build.framework?.slots || [])
+      .filter((slot) => {
+        const current = build.blocks.find((item) => item.block_id === slot.block_id);
+        return !current || current.status === "building";
+      })
+      .map((slot) => slot.block_id);
+    return `Building blocks in parallel: ${done} of ${total || "?"} done${building.length ? `. Now building ${building.join(", ")}` : ""}.`;
   }
   if (build.status === "assembling") return "Assembling block versions and validating the workflow.";
   if (build.status === "published") return "Build published. The workflow is ready to execute.";

@@ -146,7 +146,7 @@ Self-host Temporal（内网）
 
 ### 5.3 Block Builder（弱、快、省的模型）
 
-每个 Builder 只构建一个 block：
+Planner 完成后，各 block 的 Builder 并行构建。每个 Builder 只构建一个 block：
 
 - 指令、工具绑定、局部映射
 - 必须满足 Planner 给出的 I/O schema

@@ -74,6 +74,43 @@ def test_build_requires_single_block_rebuild(tmp_path: Path) -> None:
     assert any(item["kind"] == "block_updated" for item in audit)
 
 
+def test_builders_run_in_parallel(tmp_path: Path) -> None:
+    starts: dict[str, float] = {}
+    ends: dict[str, float] = {}
+
+    def slow_builder(prompt: str) -> str:
+        block_id = "unknown"
+        marker = '"block_id": "'
+        if marker in prompt:
+            block_id = prompt.split(marker, 1)[1].split('"', 1)[0]
+        starts[block_id] = time.time()
+        time.sleep(0.35)
+        ready = prompt.replace("User clarification:\n(none)", "User clarification:\nclarification-ok")
+        result = fake_builder(ready)
+        ends[block_id] = time.time()
+        return result
+
+    config = ServerConfig(
+        db_path=tmp_path / "control.db",
+        database_url="",
+        schema_path=Path(__file__).resolve().parents[1] / "sql" / "001_init.sql",
+        admin_username="admin",
+        admin_password="test-admin",
+    )
+    app = create_app(config, planner_llm=fake_planner, builder_llm=slow_builder)
+    client = TestClient(app)
+    login = client.post("/api/v1/auth/login", json={"username": "admin", "password": "test-admin"})
+    client.headers["Authorization"] = f"Bearer {login.json()['token']}"
+
+    created = client.post("/api/v1/builds", json={"requirement": "analyze then approve then write"})
+    assert created.status_code == 200
+    build = _wait_build(client, created.json()["build_id"])
+    assert build["status"] == "published", build
+    assert set(starts) == {"analyze", "approve", "write"}
+    assert max(starts.values()) < min(ends.values())
+    assert max(ends.values()) - min(starts.values()) < 0.9
+
+
 def test_published_manifest_cannot_be_replaced_by_raw_edit(tmp_path: Path) -> None:
     client = _client(tmp_path)
     response = client.put("/api/v1/workflows/wf_missing/ir", json={"agentir_json": {}})
