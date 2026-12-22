@@ -63,7 +63,8 @@ def _materialize(node: dict[str, Any], definitions: dict[str, dict[str, Any]]) -
     if kind == "loop":
         return {
             "type": "loop",
-            "max_iterations": node["max_iterations"],
+            "max_iterations": int(node.get("max_iterations") or 5),
+            "until": node.get("until") or "",
             "body": _materialize(node["body"], definitions),
         }
     if kind == "subworkflow":

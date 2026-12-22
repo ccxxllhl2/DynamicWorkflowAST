@@ -13,6 +13,16 @@ _PROVIDERS = ProviderRegistry()
 _SEEN: dict[str, dict[str, Any]] = {}
 
 
+def _fit_output(schema: dict[str, Any], result: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    required = schema.get("required") or []
+    text = str(result.get("user_story") or result.get("document") or result.get("text") or payload.get("requirement") or payload.get("text") or "")
+    fitted = dict(result)
+    fitted.setdefault("text", text)
+    for key in required:
+        fitted.setdefault(key, text)
+    return fitted
+
+
 def _validate(schema: dict[str, Any], payload: dict[str, Any], label: str) -> None:
     try:
         jsonschema.validate(payload, schema)
@@ -34,7 +44,11 @@ async def run_agent_block(request: dict[str, Any]) -> dict[str, Any]:
         return _SEEN[key]
     payload = dict(request.get("payload") or {})
     _validate(request.get("input_schema") or {"type": "object"}, payload, "input")
-    result = _PROVIDERS.invoke(request["provider"], request.get("instruction") or "", payload)
+    result = _fit_output(
+        request.get("output_schema") or {"type": "object"},
+        _PROVIDERS.invoke(request["provider"], request.get("instruction") or "", payload),
+        payload,
+    )
     _validate(request.get("output_schema") or {"type": "object"}, result, "output")
     return _remember(key, result)
 

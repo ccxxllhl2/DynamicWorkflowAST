@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -51,6 +52,20 @@ def _service(request: Request):
     return request.app.state.service
 
 
+def _is_hitl(node: dict[str, Any], block_id: str) -> bool:
+    if node.get("type") == "hitl" and node.get("block_id") == block_id:
+        return True
+    for key in ("steps", "branches"):
+        for child in node.get(key) or []:
+            if isinstance(child, dict) and _is_hitl(child, block_id):
+                return True
+    for key in ("true_branch", "false_branch", "body"):
+        child = node.get(key)
+        if isinstance(child, dict) and _is_hitl(child, block_id):
+            return True
+    return False
+
+
 @router.get("/health")
 def health(request: Request) -> dict[str, Any]:
     config = request.app.state.config
@@ -78,11 +93,22 @@ def list_tools(request: Request) -> dict[str, Any]:
     return {"items": request.app.state.store.list_tools()}
 
 
+def _run_build_later(service: Any, build_id: str) -> None:
+    try:
+        service.run_build(build_id)
+    except Exception as exc:  # noqa: BLE001 - persist unexpected build failures for the progress UI
+        service.store.update_build(build_id, status="failed", errors_json=[str(exc)])
+
+
 @router.post("/builds")
 def create_build(body: BuildRequest, request: Request) -> dict[str, Any]:
     if not request.app.state.config.is_ready() and request.app.state.llm_override is None:
         raise HTTPException(status_code=400, detail="LLM is not configured")
-    return _service(request).start_build(body.requirement, body.file_text)
+    service = _service(request)
+    record = service.begin_build(body.requirement, body.file_text)
+    thread = threading.Thread(target=_run_build_later, args=(service, record["build_id"]), daemon=True)
+    thread.start()
+    return record
 
 
 @router.get("/builds/{build_id}")
@@ -168,6 +194,8 @@ async def get_run(run_id: str, request: Request) -> dict[str, Any]:
     if record is None:
         raise HTTPException(status_code=404, detail="run not found")
     client = request.app.state.temporal_client
+    record["paused"] = False
+    record["snapshot"] = None
     if client is not None and record["status"] == "running":
         try:
             record["current_block"] = await temporal_client.query_current_block(
@@ -175,6 +203,18 @@ async def get_run(run_id: str, request: Request) -> dict[str, Any]:
             )
         except Exception:
             record["current_block"] = ""
+        try:
+            record["snapshot"] = await temporal_client.query_snapshot(
+                client, record["temporal_workflow_id"]
+            )
+        except Exception:
+            record["snapshot"] = None
+        manifest = request.app.state.store.get_workflow(record["workflow_id"], record["workflow_version"])
+        current = str(record.get("current_block") or "")
+        blocks = ((record.get("snapshot") or {}).get("blocks") or {}) if isinstance(record.get("snapshot"), dict) else {}
+        if manifest and current and current not in blocks and _is_hitl(manifest.get("root") or {}, current):
+            record["paused"] = True
+            record["paused_block"] = current
         try:
             handle = client.get_workflow_handle(record["temporal_workflow_id"])
             description = await handle.describe()
@@ -202,7 +242,12 @@ async def signal_run(run_id: str, body: SignalRequest, request: Request) -> dict
     await temporal_client.signal_hitl(
         client,
         record["temporal_workflow_id"],
-        {"block_id": body.block_id, "approved": body.approved, "notes": body.notes},
+        {
+            "block_id": body.block_id,
+            "approved": body.approved,
+            "review": "yes" if body.approved else "no",
+            "notes": body.notes,
+        },
     )
     request.app.state.store.add_audit(
         "hitl_signal",

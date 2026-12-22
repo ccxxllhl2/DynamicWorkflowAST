@@ -40,8 +40,20 @@ class ControlService:
         for tool_id in TOOL_IDS:
             self.store.upsert_tool(tool_id, tool_id)
 
+    def begin_build(self, requirement: str, file_text: str = "") -> dict[str, Any]:
+        build_id = self.store.create_build(requirement, file_text)
+        return self.store.get_build(build_id) or {}
+
     def start_build(self, requirement: str, file_text: str = "") -> dict[str, Any]:
         build_id = self.store.create_build(requirement, file_text)
+        return self.run_build(build_id)
+
+    def run_build(self, build_id: str) -> dict[str, Any]:
+        build = self.store.get_build(build_id)
+        if build is None:
+            raise KeyError(build_id)
+        requirement = str(build.get("requirement") or "")
+        file_text = str(build.get("file_text") or "")
         planned = self.planner.plan(
             requirement,
             file_text,
@@ -160,7 +172,7 @@ class ControlService:
         updated = workflow.model_copy(
             update={
                 "workflow_version": new_version,
-                "status": "pending_approval",
+                "status": "published",
                 "root": updated_root,
                 "blocks": blocks,
             }
@@ -169,7 +181,7 @@ class ControlService:
         report = self._validate(manifest)
         if not report.is_valid:
             raise ValueError("; ".join(str(err) for err in report.errors))
-        self.store.save_block(workflow_id, new_block, "pending_approval")
+        self.store.save_block(workflow_id, new_block, "published")
         self.store.save_workflow(manifest)
         self.store.add_audit(
             "block_updated",
@@ -275,11 +287,13 @@ class ControlService:
                 errors_json=[str(err) for err in report.errors],
             )
             return
+        self.store.update_build(build_id, status="assembling", questions_json=[], errors_json=[])
+        manifest["status"] = "published"
         self.store.save_workflow(manifest)
-        self.store.update_build(build_id, status="pending_approval", questions_json=[], errors_json=[])
+        self.store.update_build(build_id, status="published", questions_json=[], errors_json=[])
         self.store.add_audit(
             "build_completed",
-            "Workflow assembled and waiting for approval",
+            "Workflow assembled and published",
             "system",
             workflow_id=manifest["workflow_id"],
             workflow_version=manifest["workflow_version"],

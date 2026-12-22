@@ -68,7 +68,7 @@ class Parser {
   private index = 0;
 
   constructor(source: string) {
-    this.tokens = source.match(/==|!=|>=|<=|[()<>]|[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?|and|or|not|\./g) ?? [];
+    this.tokens = source.match(/==|!=|>=|<=|[()<>]|[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?|'(?:\\'|[^'])*'|"(?:\\"|[^"])*"|and|or|not|\./g) ?? [];
     if (this.tokens.join("").length !== source.replace(/\s+/g, "").length) {
       throw new Error(`unsupported expression: ${source}`);
     }
@@ -124,7 +124,9 @@ class Parser {
     let node: Node;
     if (token === "true" || token === "false") node = { kind: "literal", value: token === "true" };
     else if (/^\d/.test(token)) node = { kind: "literal", value: Number(token) };
-    else node = { kind: "name", name: token };
+    else if ((token.startsWith("'") && token.endsWith("'")) || (token.startsWith('"') && token.endsWith('"'))) {
+      node = { kind: "literal", value: token.slice(1, -1) };
+    } else node = { kind: "name", name: token };
     return this.parseAttr(node);
   }
 
