@@ -59,7 +59,7 @@ _PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
     },
     "deepseek": {
         "base_url": "https://api.deepseek.com",
-        "default_model": "deepseek-chat",
+        "default_model": "deepseek-flash",
         "env_api_key": ("DEEPSEEK_API_KEY",),
         "env_model": ("DEEPSEEK_MODEL",),
         "env_base_url": ("DEEPSEEK_BASE_URL",),

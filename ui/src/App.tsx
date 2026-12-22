@@ -3,15 +3,21 @@ import {
   createBuild,
   getBuild,
   getRun,
+  getToken,
   getWorkflow,
   listWorkflows,
+  login,
+  logout,
+  me,
   rebuildBlock,
+  setToken,
   signalRun,
   startRun,
   updateBlock,
 } from "./api/client";
+import AdminPanel from "./components/AdminPanel";
 import MarkdownView from "./components/MarkdownView";
-import type { BuildRecord, IRNode, RunRecord, WorkflowListItem, WorkflowManifest } from "./types";
+import type { BuildRecord, IRNode, RunRecord, SessionUser, WorkflowListItem, WorkflowManifest } from "./types";
 import { buildBlockView, findBlock } from "./utils/block-view";
 import "./App.css";
 
@@ -74,6 +80,12 @@ function outputText(value: Record<string, unknown> | undefined): string {
 }
 
 export default function App() {
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [loginName, setLoginName] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  const [tab, setTab] = useState<"workspace" | "admin">("workspace");
   const [workflows, setWorkflows] = useState<WorkflowListItem[]>([]);
   const [selected, setSelected] = useState<WorkflowListItem | null>(null);
   const [manifest, setManifest] = useState<WorkflowManifest | null>(null);
@@ -99,8 +111,23 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!getToken()) {
+      setAuthReady(true);
+      return;
+    }
+    me()
+      .then((session) => setUser(session))
+      .catch(() => {
+        setToken("");
+        setUser(null);
+      })
+      .finally(() => setAuthReady(true));
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
     refresh().catch((err: Error) => setError(err.message));
-  }, [refresh]);
+  }, [refresh, user]);
 
   useEffect(() => {
     if (!build || !BUILDING.has(build.status)) return;
@@ -241,12 +268,105 @@ export default function App() {
     return "before";
   })();
 
+  async function onLogin() {
+    setError("");
+    setSigningIn(true);
+    try {
+      const session = await login(loginName.trim(), loginPassword);
+      setToken(session.token);
+      setUser(session.user);
+      setLoginPassword("");
+      setTab("workspace");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSigningIn(false);
+    }
+  }
+
+  async function onLogout() {
+    try {
+      await logout();
+    } catch {
+      /* session may already be gone */
+    }
+    setToken("");
+    setUser(null);
+    setTab("workspace");
+    setWorkflows([]);
+    setSelected(null);
+    setManifest(null);
+    setBuild(null);
+    setRun(null);
+  }
+
+  if (!authReady) {
+    return (
+      <div className="app login-app">
+        <p className="hint">Loading…</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="app login-app">
+        <form
+          className="login-card"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onLogin();
+          }}
+        >
+          <h1>AgentIR</h1>
+          <p className="hint">Sign in with an account created by an administrator.</p>
+          {error && <p className="error">{error}</p>}
+          <label>
+            Username
+            <input value={loginName} onChange={(event) => setLoginName(event.target.value)} autoComplete="username" />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              value={loginPassword}
+              onChange={(event) => setLoginPassword(event.target.value)}
+              autoComplete="current-password"
+            />
+          </label>
+          <button className="primary" type="submit" disabled={signingIn || !loginName.trim() || !loginPassword}>
+            {signingIn ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <header className="header">
         <h1>AgentIR</h1>
-        <span>User workspace</span>
+        <div className="header-actions">
+          <button className={tab === "workspace" ? "tab active" : "tab"} onClick={() => setTab("workspace")}>
+            Workspace
+          </button>
+          {user.user_group === "admin" && (
+            <button className={tab === "admin" ? "tab active" : "tab"} onClick={() => setTab("admin")}>
+              Management
+            </button>
+          )}
+          <span>
+            {user.username} · {user.user_group}
+          </span>
+          <button className="tab" onClick={() => onLogout()}>
+            Sign out
+          </button>
+        </div>
       </header>
+      {tab === "admin" && user.user_group === "admin" ? (
+        <AdminPanel />
+      ) : (
+      <>
       <div className="main">
         <aside className="sidebar">
           <h2>Workflows</h2>
@@ -380,6 +500,8 @@ export default function App() {
             />
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

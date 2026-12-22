@@ -13,6 +13,7 @@ The development spec is [docs/SPEC.md](./docs/SPEC.md).
 - A local provider stand-in (`local.analyst`, `local.writer`, `local.reviewer`) is registered until an external provider is connected
 - Control-plane state is stored in PostgreSQL. Schema files live in [`database/`](./database/)
 - Planner and Builder call OpenAI-compatible LLM APIs. Set `AGENTIR_LLM_PROVIDER` to `deepseek`, `grok`, `openai`, or `claude`, then fill that vendor's key in `.env`
+- Sign-in is required. Accounts belong to `admin` or `user`. There is no registration page. Set `AGENTIR_ADMIN_USERNAME` and `AGENTIR_ADMIN_PASSWORD` so the first admin can sign in, then create other accounts and choose models, including DeepSeek Pro and Flash, on the Management tab
 
 ## Local start
 

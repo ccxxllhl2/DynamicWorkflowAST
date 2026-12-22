@@ -13,6 +13,7 @@ AgentIR 是确定性 Agent 工作流的控制面。WorkBuddy、Gemini、飞书�
 - 在接入外部 Provider 之前，内置 `local.analyst`、`local.writer`、`local.reviewer` 作为同等契约的本地替身
 - 控制面数据保存在 PostgreSQL。建表 SQL 在 [`database/`](./database/)
 - Planner 和 Builder 走 OpenAI 兼容接口。把 `AGENTIR_LLM_PROVIDER` 设为 `deepseek`、`grok`、`openai` 或 `claude`，再在 `.env` 里填写对应厂商的 Key
+- 使用前需要登录。账号只分 `admin` 和 `user`，没有注册页。在 `.env` 设置 `AGENTIR_ADMIN_USERNAME` 和 `AGENTIR_ADMIN_PASSWORD` 后，初始管理员可以登录，并在管理页添加账号、选择模型。DeepSeek 可选 Pro 和 Flash
 
 ## 本地启动
 

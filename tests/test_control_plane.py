@@ -26,9 +26,15 @@ def _client(tmp_path: Path) -> TestClient:
         db_path=tmp_path / "control.db",
         database_url="",
         schema_path=Path(__file__).resolve().parents[1] / "sql" / "001_init.sql",
+        admin_username="admin",
+        admin_password="test-admin",
     )
     app = create_app(config, planner_llm=fake_planner, builder_llm=fake_builder)
-    return TestClient(app)
+    client = TestClient(app)
+    login = client.post("/api/v1/auth/login", json={"username": "admin", "password": "test-admin"})
+    assert login.status_code == 200
+    client.headers["Authorization"] = f"Bearer {login.json()['token']}"
+    return client
 
 
 def test_build_requires_single_block_rebuild(tmp_path: Path) -> None:

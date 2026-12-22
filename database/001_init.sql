@@ -80,6 +80,26 @@ CREATE TABLE IF NOT EXISTS tools (
     display_name TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    user_group TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+    setting_key TEXT PRIMARY KEY,
+    setting_value TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_blocks_workflow_id ON blocks (workflow_id);
 CREATE INDEX IF NOT EXISTS idx_workflows_status_created ON workflows (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_workflow_created ON audit_events (workflow_id, created_at DESC);
