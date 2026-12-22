@@ -5,6 +5,19 @@ button, textarea, input { font: inherit; }
 .header { display: flex; align-items: center; justify-content: space-between; height: 50px; padding: 0 24px; background: #111827; border-bottom: 1px solid #243044; }
 .header h1 { font-size: 16px; }
 .header span { color: #94a3b8; font-size: 12px; }
+.header-actions { display: flex; align-items: center; gap: 8px; }
+.tab { background: transparent; color: #cbd5e1; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.tab.active { background: #2563eb; color: white; }
+.login-app { align-items: center; justify-content: center; }
+.login-card, .admin-card { width: 380px; max-width: 92vw; background: #111827; border: 1px solid #243044; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.login-card h1 { font-size: 20px; }
+.login-card label, .admin-card label { display: flex; flex-direction: column; gap: 6px; color: #cbd5e1; font-size: 12px; }
+.login-card input, .admin-card input, .admin-card select { background: #0b1220; color: #e8eef8; border: 1px solid #334155; border-radius: 6px; padding: 8px; }
+.admin { max-width: 720px; }
+.admin-card { width: 100%; }
+.account-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.account-list li { display: flex; justify-content: space-between; background: #1a2332; border-radius: 8px; padding: 10px 12px; }
+.account-list span { color: #94a3b8; }
 .main { display: flex; flex: 1; min-height: 0; }
 .sidebar { width: 240px; background: #111827; border-right: 1px solid #243044; padding: 16px; overflow: auto; }
 .sidebar h2 { font-size: 11px; letter-spacing: 0.08em; color: #94a3b8; margin-bottom: 12px; }

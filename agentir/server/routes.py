@@ -8,7 +8,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from agentir.auth import GROUPS, hash_password, hash_token, new_token, session_expiry, verify_password
+from agentir.llm.catalog import catalog_payload
 from agentir.runtime import client as temporal_client
+from agentir.server.runtime_llm import apply_models, current_models
 
 router = APIRouter(prefix="/api/v1")
 
@@ -48,6 +51,23 @@ class ProviderRequest(BaseModel):
     display_name: str
 
 
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=1)
+
+
+class CreateUserRequest(BaseModel):
+    username: str = Field(..., min_length=2, max_length=32)
+    password: str = Field(..., min_length=6)
+    user_group: str = "user"
+
+
+class ModelRequest(BaseModel):
+    provider: str = Field(..., min_length=1)
+    planner_model: str = Field(..., min_length=1)
+    builder_model: str = Field(..., min_length=1)
+
+
 def _service(request: Request):
     return request.app.state.service
 
@@ -64,6 +84,81 @@ def _is_hitl(node: dict[str, Any], block_id: str) -> bool:
         if isinstance(child, dict) and _is_hitl(child, block_id):
             return True
     return False
+
+
+def _public_user(user: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "user_id": user["user_id"],
+        "username": user["username"],
+        "user_group": user["user_group"],
+    }
+
+
+@router.post("/auth/login")
+def login(body: LoginRequest, request: Request) -> dict[str, Any]:
+    user = request.app.state.store.get_user_by_username(body.username.strip())
+    if user is None or not verify_password(body.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="invalid username or password")
+    token = new_token()
+    request.app.state.store.create_session(hash_token(token), user["user_id"], session_expiry())
+    return {"token": token, "user": _public_user(user)}
+
+
+@router.post("/auth/logout")
+def logout(request: Request) -> dict[str, Any]:
+    token = getattr(request.state, "token", "")
+    if token:
+        request.app.state.store.delete_session(hash_token(token))
+    return {"ok": True}
+
+
+@router.get("/auth/me")
+def me(request: Request) -> dict[str, Any]:
+    return _public_user(request.state.user)
+
+
+@router.get("/admin/users")
+def list_users(request: Request) -> dict[str, Any]:
+    return {"items": request.app.state.store.list_users()}
+
+
+@router.post("/admin/users")
+def create_user(body: CreateUserRequest, request: Request) -> dict[str, Any]:
+    username = body.username.strip()
+    group = body.user_group.strip().lower()
+    if group not in GROUPS:
+        raise HTTPException(status_code=400, detail="group must be admin or user")
+    if request.app.state.store.get_user_by_username(username) is not None:
+        raise HTTPException(status_code=409, detail="username already exists")
+    user = request.app.state.store.create_user(username, hash_password(body.password), group)
+    request.app.state.store.add_audit("user_created", f"created {username} ({group})", request.state.user["username"])
+    return user
+
+
+@router.get("/admin/models")
+def get_models(request: Request) -> dict[str, Any]:
+    current = current_models(request.app.state.store, request.app.state.config)
+    return {
+        "current": current,
+        "providers": catalog_payload(current["provider"], current["planner_model"]),
+    }
+
+
+@router.put("/admin/models")
+def set_models(body: ModelRequest, request: Request) -> dict[str, Any]:
+    try:
+        current = apply_models(request.app, body.provider, body.planner_model, body.builder_model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    request.app.state.store.add_audit(
+        "models_updated",
+        f"{current['provider']} planner={current['planner_model']} builder={current['builder_model']}",
+        request.state.user["username"],
+    )
+    return {
+        "current": current,
+        "providers": catalog_payload(current["provider"], current["planner_model"]),
+    }
 
 
 @router.get("/health")

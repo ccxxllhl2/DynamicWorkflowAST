@@ -373,6 +373,93 @@ class ControlStore:
             )
         return event_id
 
+    def create_user(self, username: str, password_hash: str, user_group: str) -> dict[str, Any]:
+        user_id = new_id("usr")
+        created_at = utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                self._sql(
+                    """
+                INSERT INTO users (user_id, username, password_hash, user_group, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """
+                ),
+                (user_id, username, password_hash, user_group, created_at),
+            )
+        return {
+            "user_id": user_id,
+            "username": username,
+            "user_group": user_group,
+            "created_at": created_at,
+        }
+
+    def get_user_by_username(self, username: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                self._sql("SELECT * FROM users WHERE username = ?"),
+                (username,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def get_user(self, user_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(self._sql("SELECT * FROM users WHERE user_id = ?"), (user_id,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_users(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                self._sql(
+                    "SELECT user_id, username, user_group, created_at FROM users ORDER BY created_at, username"
+                )
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def create_session(self, token_hash: str, user_id: str, expires_at: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                self._sql(
+                    "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)"
+                ),
+                (token_hash, user_id, utc_now(), expires_at),
+            )
+
+    def get_session_user(self, token_hash: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                self._sql(
+                    """
+                SELECT users.user_id, users.username, users.user_group, sessions.expires_at
+                FROM sessions
+                JOIN users ON users.user_id = sessions.user_id
+                WHERE sessions.token_hash = ?
+                """
+                ),
+                (token_hash,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def delete_session(self, token_hash: str) -> None:
+        with self._connect() as conn:
+            conn.execute(self._sql("DELETE FROM sessions WHERE token_hash = ?"), (token_hash,))
+
+    def get_settings(self) -> dict[str, str]:
+        with self._connect() as conn:
+            rows = conn.execute(self._sql("SELECT setting_key, setting_value FROM app_settings")).fetchall()
+        return {row["setting_key"]: row["setting_value"] for row in rows}
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                self._sql(
+                    """
+                INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?)
+                ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value
+                """
+                ),
+                (key, value),
+            )
+
     def list_audit(self, workflow_id: str | None = None) -> list[dict[str, Any]]:
         with self._connect() as conn:
             if workflow_id:

@@ -1,3 +1,37 @@
+export interface SessionUser {
+  user_id: string;
+  username: string;
+  user_group: "admin" | "user" | string;
+}
+
+export interface AccountUser {
+  user_id: string;
+  username: string;
+  user_group: string;
+  created_at: string;
+}
+
+export interface ModelOption {
+  id: string;
+  label: string;
+}
+
+export interface ModelProvider {
+  id: string;
+  label: string;
+  ready: boolean;
+  models: ModelOption[];
+}
+
+export interface ModelSettings {
+  current: {
+    provider: string;
+    planner_model: string;
+    builder_model: string;
+  };
+  providers: ModelProvider[];
+}
+
 export interface WorkflowListItem {
   workflow_id: string;
   workflow_version: string;

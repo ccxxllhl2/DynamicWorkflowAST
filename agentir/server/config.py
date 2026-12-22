@@ -33,6 +33,8 @@ class ServerConfig:
         default_factory=lambda: Path(__file__).resolve().parents[2] / "database" / "001_init.sql"
     )
     temporal_address: str = "localhost:7233"
+    admin_username: str = "admin"
+    admin_password: str = ""
     title: str = "AgentIR Control Plane"
     description: str = "Build, approve, and run deterministic AgentIR workflows."
     version: str = "0.2.0"
@@ -59,6 +61,8 @@ class ServerConfig:
             database_url=database_url,
             schema_path=Path(overrides.get("schema_path", default_schema)),
             temporal_address=str(overrides.get("temporal_address", os.getenv("TEMPORAL_ADDRESS", "localhost:7233"))),
+            admin_username=str(overrides.get("admin_username", os.getenv("AGENTIR_ADMIN_USERNAME", "admin"))),
+            admin_password=str(overrides.get("admin_password", os.getenv("AGENTIR_ADMIN_PASSWORD", ""))),
         )
 
     def is_ready(self) -> bool:

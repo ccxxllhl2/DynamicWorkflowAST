@@ -35,7 +35,9 @@ def test_deepseek_and_claude_keys(monkeypatch) -> None:
     deepseek = LLMConfig.from_env()
     assert deepseek.provider == "deepseek"
     assert deepseek.api_key == "deepseek-test-key"
-    assert deepseek.model == "deepseek-chat"
+    monkeypatch.delenv("DEEPSEEK_MODEL", raising=False)
+    deepseek = LLMConfig.from_env()
+    assert deepseek.model == "deepseek-flash"
 
     monkeypatch.setenv("AGENTIR_LLM_PROVIDER", "claude")
     monkeypatch.setenv("CLAUDE_API_KEY", "claude-test-key")
