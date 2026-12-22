@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 from typing import Any, Callable
 
@@ -79,8 +80,7 @@ class ControlService:
             workflow_id=workflow_id,
             workflow_version="1.0.0",
         )
-        for slot in framework["slots"]:
-            self._build_slot(build_id, slot)
+        self._build_slots(build_id, framework["slots"])
         self._finalize_build(build_id)
         return self.store.get_build(build_id) or {}
 
@@ -94,7 +94,8 @@ class ControlService:
         slot = next((item for item in framework["slots"] if item["block_id"] == block_id), None)
         if slot is None:
             raise KeyError(block_id)
-        self._build_slot(build_id, slot, clarification)
+        self.store.upsert_build_block(build_id, slot["block_id"], "building")
+        self._build_slot_safe(build_id, slot, clarification)
         self._finalize_build(build_id)
         self.store.add_audit(
             "block_rebuilt",
@@ -232,6 +233,27 @@ class ControlService:
         if before is None or after is None:
             raise KeyError(workflow_id)
         return {"before": before, "after": after}
+
+    def _build_slots(self, build_id: str, slots: list[dict[str, Any]]) -> None:
+        for slot in slots:
+            self.store.upsert_build_block(build_id, slot["block_id"], "building")
+        workers = max(1, len(slots))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(self._build_slot_safe, build_id, slot) for slot in slots]
+            for future in futures:
+                future.result()
+
+    def _build_slot_safe(self, build_id: str, slot: dict[str, Any], clarification: str = "") -> None:
+        try:
+            self._build_slot(build_id, slot, clarification)
+        except Exception as exc:  # noqa: BLE001 - keep sibling builders running
+            self.store.upsert_build_block(
+                build_id,
+                slot["block_id"],
+                "failed",
+                error=str(exc),
+                question=f"Block {slot.get('block_id')} could not be built. What should this block do?",
+            )
 
     def _build_slot(self, build_id: str, slot: dict[str, Any], clarification: str = "") -> None:
         result = self.builder.build(
