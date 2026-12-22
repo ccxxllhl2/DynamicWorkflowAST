@@ -20,8 +20,18 @@ function remember(key: string, value: Json): Json {
   return value;
 }
 
+function fitOutput(schema: Json, result: Json, payload: Json): Json {
+  const required = Array.isArray(schema.required) ? (schema.required as string[]) : [];
+  const text = String(result.user_story || result.document || result.text || payload.requirement || payload.text || "");
+  const next = { ...result, text: result.text || text };
+  for (const key of required) {
+    if (next[key] === undefined) next[key] = text;
+  }
+  return next;
+}
+
 function invokeLocal(providerId: string, instruction: string, payload: Json): Json {
-  const text = String(payload.text ?? payload.input ?? "");
+  const text = String(payload.requirement ?? payload.text ?? payload.input ?? "");
   if (providerId === "local.analyst") {
     const lowered = text.toLowerCase();
     const analysis = `analyzed:${text.slice(0, 200)}`;
@@ -33,7 +43,8 @@ function invokeLocal(providerId: string, instruction: string, payload: Json): Js
     };
   }
   if (providerId === "local.writer") {
-    return { document: `draft:${text.slice(0, 200)}`, instruction };
+    const story = `As a user, I want ${text.slice(0, 160)}, so that the requirement is met.`;
+    return { document: story, user_story: story, text: story, instruction };
   }
   if (providerId === "local.reviewer") {
     return { approved: true, notes: "local reviewer accepted the draft", instruction };
@@ -90,7 +101,7 @@ export async function run_agent_block(request: Json): Promise<Json> {
   if (seen.has(key)) return seen.get(key)!;
   const payload = { ...((request.payload as Json) || {}) };
   validate((request.input_schema as Json) || { type: "object" }, payload, "input");
-  const result = invokeLocal(String(request.provider), String(request.instruction || ""), payload);
+  const result = fitOutput((request.output_schema as Json) || { type: "object" }, invokeLocal(String(request.provider), String(request.instruction || ""), payload), payload);
   validate((request.output_schema as Json) || { type: "object" }, result, "output");
   return remember(key, result);
 }

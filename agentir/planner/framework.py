@@ -34,9 +34,14 @@ Return ONLY JSON:
   "root": {{ control-flow tree using sequence/parallel/condition/loop/subworkflow and leaf refs {{"type":"ref","block_id":"..."}} }}
 }}
 
+Loop nodes must include "max_iterations" and may include "until": a deterministic expression such as output.review == 'yes'.
+Condition expressions may compare strings, for example output.review == 'yes'.
+HITL decisions expose approved (boolean) and review ('yes' or 'no').
+
 Rules:
 - Every executable leaf in root must be a ref to a slot block_id.
 - Use hitl when a human must approve or decide.
+- When a human rejection must rewrite an earlier block, wrap those blocks in a loop with an until expression.
 - Registered providers: {providers}
 - Registered tools: {tools}
 

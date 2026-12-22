@@ -22,6 +22,7 @@ class AgentIRWorkflow:
     def __init__(self) -> None:
         self._hitl: dict[str, dict[str, Any]] = {}
         self._current_block = ""
+        self._context: dict[str, Any] = {"input": {}, "output": {}, "blocks": {}}
 
     @workflow.signal
     def submit_hitl(self, payload: dict[str, Any]) -> None:
@@ -33,6 +34,15 @@ class AgentIRWorkflow:
     def current_block(self) -> str:
         return self._current_block
 
+    @workflow.query
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "current_block": self._current_block,
+            "input": self._context.get("input") or {},
+            "output": self._context.get("output") or {},
+            "blocks": self._context.get("blocks") or {},
+        }
+
     @workflow.run
     async def run(self, request: dict[str, Any]) -> dict[str, Any]:
         manifest = request["manifest"]
@@ -41,6 +51,7 @@ class AgentIRWorkflow:
             "output": {},
             "blocks": {},
         }
+        self._context = context
         context["output"] = await self._execute(manifest["root"], context, request["run_id"])
         return context
 
@@ -63,9 +74,12 @@ class AgentIRWorkflow:
             return await self._execute(chosen, context, run_id)
         if kind == "loop":
             output = {}
+            until = str(node.get("until") or "")
             for _ in range(int(node["max_iterations"])):
                 output = await self._execute(node["body"], context, run_id)
                 context["output"] = output
+                if until and evaluate(until, context):
+                    break
             return output
         if kind == "subworkflow":
             child = await workflow.execute_child_workflow(
@@ -81,14 +95,21 @@ class AgentIRWorkflow:
         if kind in {"agent", "tool"}:
             return await self._run_leaf(node, context, run_id)
         if kind == "hitl":
-            return await self._wait_hitl(node)
+            context["blocks"].pop(node["block_id"], None)
+            result = await self._wait_hitl(node)
+            context["blocks"][node["block_id"]] = result
+            context["output"] = result
+            return result
         raise ValueError(f"unsupported node type: {kind}")
 
     async def _run_leaf(self, node: dict[str, Any], context: dict[str, Any], run_id: str) -> dict[str, Any]:
         block_id = node["block_id"]
         self._current_block = block_id
-        payload = dict(context.get("output") or {})
+        payload = dict(context.get("input") or {})
+        payload.update(context.get("output") or {})
         payload.setdefault("text", str((context.get("input") or {}).get("text") or ""))
+        if not payload.get("requirement") and payload.get("text"):
+            payload["requirement"] = payload["text"]
         request = {
             "provider": node.get("provider"),
             "tool": node.get("tool"),
@@ -114,6 +135,8 @@ class AgentIRWorkflow:
         self._current_block = block_id
         timeout = int(node.get("timeout_seconds") or 86400)
         await workflow.wait_condition(lambda: block_id in self._hitl, timeout=timedelta(seconds=timeout))
-        result = dict(self._hitl[block_id])
+        result = dict(self._hitl.pop(block_id))
         result.pop("block_id", None)
+        if "review" not in result and isinstance(result.get("approved"), bool):
+            result["review"] = "yes" if result["approved"] else "no"
         return result

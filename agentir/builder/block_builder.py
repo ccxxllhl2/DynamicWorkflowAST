@@ -30,7 +30,8 @@ For kind=tool return:
 {{"type":"tool","block_id":"...","block_version":"1.0.0","tool":"...","input_schema":{{}},"output_schema":{{}},"timeout_seconds":30,"max_attempts":2}}
 
 For kind=hitl return:
-{{"type":"hitl","block_id":"...","block_version":"1.0.0","prompt":"...","input_schema":{{}},"output_schema":{{"type":"object","properties":{{"approved":{{"type":"boolean"}}}},"required":["approved"]}},"timeout_seconds":86400,"max_attempts":1}}
+{{"type":"hitl","block_id":"...","block_version":"1.0.0","prompt":"...","input_schema":{{}},"output_schema":{{"type":"object","properties":{{"approved":{{"type":"boolean"}},"review":{{"type":"string"}}}},"required":["approved"]}},"timeout_seconds":86400,"max_attempts":1}}
+HITL output includes approved and review. review is 'yes' or 'no'.
 """
 
 

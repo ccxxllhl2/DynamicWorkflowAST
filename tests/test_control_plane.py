@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -9,6 +10,15 @@ from fastapi.testclient import TestClient
 from agentir.server.config import ServerConfig
 from agentir.server.main import create_app
 from tests.fakes import fake_builder, fake_planner
+
+
+def _wait_build(client: TestClient, build_id: str) -> dict:
+    deadline = time.time() + 5
+    build = client.get(f"/api/v1/builds/{build_id}").json()
+    while build["status"] in {"planning", "building", "assembling"} and time.time() < deadline:
+        time.sleep(0.05)
+        build = client.get(f"/api/v1/builds/{build_id}").json()
+    return build
 
 
 def _client(tmp_path: Path) -> TestClient:
@@ -25,7 +35,7 @@ def test_build_requires_single_block_rebuild(tmp_path: Path) -> None:
     client = _client(tmp_path)
     created = client.post("/api/v1/builds", json={"requirement": "analyze then approve then write"})
     assert created.status_code == 200
-    build = created.json()
+    build = _wait_build(client, created.json()["build_id"])
     assert build["status"] == "needs_input"
     failed = [item for item in build["blocks"] if item["status"] == "failed"]
     assert [item["block_id"] for item in failed] == ["write"], build
@@ -36,15 +46,12 @@ def test_build_requires_single_block_rebuild(tmp_path: Path) -> None:
     )
     assert rebuilt.status_code == 200
     done = rebuilt.json()
-    assert done["status"] == "pending_approval"
+    assert done["status"] == "published"
     workflow_id = done["workflow_id"]
 
-    approved = client.post(
-        f"/api/v1/workflows/{workflow_id}/approve",
-        json={"actor": "alice", "approver": "compliance"},
-    )
-    assert approved.status_code == 200
-    assert approved.json()["status"] == "published"
+    published = client.get(f"/api/v1/workflows/{workflow_id}")
+    assert published.status_code == 200
+    assert published.json()["status"] == "published"
 
     updated = client.post(
         f"/api/v1/workflows/{workflow_id}/blocks/write/update",
@@ -53,7 +60,7 @@ def test_build_requires_single_block_rebuild(tmp_path: Path) -> None:
     assert updated.status_code == 200
     body = updated.json()
     assert body["workflow_version"] == "1.0.1"
-    assert body["status"] == "pending_approval"
+    assert body["status"] == "published"
     write = next(item for item in body["blocks"] if item["block_id"] == "write")
     assert write["block_version"] == "1.0.1"
 

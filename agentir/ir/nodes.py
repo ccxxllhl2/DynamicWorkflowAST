@@ -67,6 +67,7 @@ class ConditionNode(BaseModel):
 class LoopNode(BaseModel):
     type: Literal["loop"] = "loop"
     max_iterations: int = Field(..., gt=0)
+    until: str = Field(default="", description="Stop the loop when this expression is true")
     body: WorkflowNode
 
 

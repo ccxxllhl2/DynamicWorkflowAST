@@ -71,6 +71,11 @@ async def query_current_block(client: Client, temporal_workflow_id: str) -> str:
     return await _retry(lambda: handle.query("current_block"))
 
 
+async def query_snapshot(client: Client, temporal_workflow_id: str) -> dict[str, Any]:
+    handle = client.get_workflow_handle(temporal_workflow_id)
+    return await _retry(lambda: handle.query("snapshot"))
+
+
 async def fetch_result(client: Client, temporal_workflow_id: str) -> dict[str, Any]:
     handle = client.get_workflow_handle(temporal_workflow_id)
     return await handle.result()
