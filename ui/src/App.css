@@ -13,8 +13,63 @@ button, textarea, input { font: inherit; }
 .login-card h1 { font-size: 20px; }
 .login-card label, .admin-card label { display: flex; flex-direction: column; gap: 6px; color: #cbd5e1; font-size: 12px; }
 .login-card input, .admin-card input, .admin-card select { background: #0b1220; color: #e8eef8; border: 1px solid #334155; border-radius: 6px; padding: 8px; }
-.admin { max-width: 720px; }
+.admin { max-width: 980px; }
 .admin-card { width: 100%; }
+.admin-card textarea { min-height: 64px; }
+.manage-entries { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+.manage-entry { min-height: 168px; text-align: left; background: #111827; color: #e8eef8; border: 1px solid #243044; border-radius: 18px; padding: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; cursor: pointer; transition: transform 180ms ease, border-color 180ms ease, background 180ms ease; }
+.manage-entry:hover { transform: translateY(-6px); border-color: #60a5fa; background: #152033; }
+.manage-entry:active { transform: translateY(-2px) scale(0.985); }
+.manage-entry strong { font-size: 18px; }
+.manage-entry span { color: #94a3b8; font-size: 13px; }
+.manage-icon { width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center; background: #1a2740; color: #93c5fd; transition: transform 180ms ease, background 180ms ease; }
+.manage-icon svg { width: 40px; height: 40px; }
+.manage-entry:hover .manage-icon { transform: scale(1.08); background: #1d4ed8; color: white; }
+.manager-overlay { position: fixed; inset: 0; z-index: 25; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.66); animation: manager-fade 160ms ease; }
+.manager-panel { width: min(920px, 94vw); max-height: 88vh; overflow: auto; background: #0f172a; border: 1px solid #334155; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; animation: manager-rise 200ms ease; }
+.manager-head { display: flex; align-items: center; justify-content: space-between; }
+.manager-head .close { position: static; }
+.manager-body { display: flex; flex-direction: column; gap: 12px; }
+.manager-panel .admin-card { background: transparent; border: 0; padding: 0; }
+.manager-panel .overlay { z-index: 36; }
+@keyframes manager-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes manager-rise { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
+.connector-page { display: flex; flex-direction: column; gap: 14px; }
+.connector-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.connector-toolbar.compact { align-items: center; }
+.connector-toolbar h4 { font-size: 13px; }
+.toolbar-actions, .row-actions { display: flex; gap: 8px; }
+.resource-list { display: flex; flex-direction: column; gap: 10px; }
+.resource-card { background: #111827; border: 1px solid #243044; border-radius: 12px; overflow: hidden; }
+.resource-card.open { border-color: #3b82f6; }
+.resource-summary { width: 100%; display: flex; justify-content: space-between; gap: 12px; text-align: left; background: transparent; color: #e8eef8; border: 0; padding: 14px 16px; cursor: pointer; }
+.resource-summary strong, .resource-summary span, .resource-summary p { display: block; }
+.resource-summary span, .resource-summary p, .resource-summary em { color: #94a3b8; font-size: 12px; font-style: normal; }
+.resource-summary span, .resource-summary p { margin-top: 4px; }
+.connector-toolbar h2 { margin-top: 10px; }
+.row-actions button, .toolbar-actions button, .connector-toolbar > button { background: #1e293b; color: #e8eef8; }
+.endpoint-panel { border-top: 1px solid #243044; padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.endpoint-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.endpoint-list li { display: flex; justify-content: space-between; gap: 12px; background: #1a2332; border-radius: 8px; padding: 10px 12px; }
+.endpoint-list p { color: #94a3b8; font-size: 12px; margin-top: 4px; }
+.endpoint-list code { color: #93c5fd; font-size: 11px; margin-left: 8px; }
+.method-pill { margin-left: 8px; background: #1e3a5f; color: #bfdbfe; border-radius: 999px; padding: 2px 8px; font-size: 11px; }
+.connector-modal { width: 520px; display: flex; flex-direction: column; gap: 10px; }
+.connector-modal label { display: flex; flex-direction: column; gap: 6px; color: #cbd5e1; font-size: 12px; }
+.connector-modal input, .connector-modal select, .connector-modal textarea { background: #0b1220; color: #e8eef8; border: 1px solid #334155; border-radius: 6px; padding: 8px; }
+.connector-modal .primary { align-self: flex-start; }
+.mcp-overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(16px); }
+.mcp-stage { width: min(920px, 94vw); height: min(720px, 88vh); display: flex; flex-direction: column; overflow: hidden; border-radius: 22px; background: #0b1220; border: 1px solid rgba(148, 163, 184, 0.28); }
+.mcp-stage.full { width: 96vw; height: 94vh; border-radius: 16px; }
+.mcp-bar { display: flex; justify-content: space-between; gap: 16px; padding: 18px 20px 14px; background: #111827; border-bottom: 1px solid #243044; }
+.mcp-kicker { color: #93c5fd; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
+.mcp-bar h3 { font-size: 20px; margin-top: 2px; }
+.mcp-bar span, .mcp-actions em { color: #94a3b8; font-size: 12px; font-style: normal; }
+.mcp-actions { display: flex; align-items: center; gap: 8px; }
+.mcp-actions button { border: 0; border-radius: 999px; padding: 8px 12px; background: #1e293b; color: #e8eef8; cursor: pointer; }
+.mcp-close { background: #2563eb !important; color: white !important; }
+.mcp-frame { flex: 1; width: 100%; border: 0; background: #020617; }
+.mcp-frame.bare { background: transparent; }
 .account-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .account-list li { display: flex; justify-content: space-between; background: #1a2332; border-radius: 8px; padding: 10px 12px; }
 .account-list span { color: #94a3b8; }

@@ -7,7 +7,8 @@ from typing import Any
 import jsonschema
 from temporalio import activity
 
-from agentir.providers.registry import ProviderRegistry, run_tool
+from agentir.connectors.runtime import run_activity_tool
+from agentir.providers.registry import ProviderRegistry
 
 _PROVIDERS = ProviderRegistry()
 _SEEN: dict[str, dict[str, Any]] = {}
@@ -60,6 +61,6 @@ async def run_tool_block(request: dict[str, Any]) -> dict[str, Any]:
         return _SEEN[key]
     payload = dict(request.get("payload") or {})
     _validate(request.get("input_schema") or {"type": "object"}, payload, "input")
-    result = run_tool(request["tool"], payload)
+    result = run_activity_tool(request["tool"], payload, request.get("arguments") or {})
     _validate(request.get("output_schema") or {"type": "object"}, result, "output")
     return _remember(key, result)

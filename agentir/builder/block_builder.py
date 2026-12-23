@@ -23,11 +23,17 @@ User clarification:
 Registered providers: {providers}
 Registered tools: {tools}
 
+Tool skills for this block:
+{tool_skills}
+
 For kind=agent return:
 {{"type":"agent","block_id":"...","block_version":"1.0.0","provider":"...","instruction":"...","input_schema":{{}},"output_schema":{{}},"timeout_seconds":60,"max_attempts":3}}
 
 For kind=tool return:
-{{"type":"tool","block_id":"...","block_version":"1.0.0","tool":"...","input_schema":{{}},"output_schema":{{}},"timeout_seconds":30,"max_attempts":2}}
+{{"type":"tool","block_id":"...","block_version":"1.0.0","tool":"...","arguments":{{}},"input_schema":{{}},"output_schema":{{}},"timeout_seconds":30,"max_attempts":2}}
+REST and MCP tools are called directly by the workflow. Do not turn them into agent nodes.
+Fill arguments from the loaded tool skill. Argument values may be literals or {{{{field}}}} copied from the block input.
+calculator arguments may be empty; the expression comes from the block input.
 
 For kind=hitl return:
 {{"type":"hitl","block_id":"...","block_version":"1.0.0","prompt":"...","input_schema":{{}},"output_schema":{{"type":"object","properties":{{"approved":{{"type":"boolean"}},"review":{{"type":"string"}}}},"required":["approved"]}},"timeout_seconds":86400,"max_attempts":1}}
@@ -53,13 +59,16 @@ class BlockBuilder:
         clarification: str = "",
         providers: list[str] | None = None,
         tools: list[str] | None = None,
+        tool_skills: str = "",
     ) -> BlockBuildResult:
         prompt = _BUILD_PROMPT.format(
             slot=json.dumps(slot, ensure_ascii=False),
             clarification=clarification or "(none)",
             providers=", ".join(providers or []),
             tools=", ".join(tools or []),
+            tool_skills="__TOOL_SKILLS__",
         )
+        prompt = prompt.replace("__TOOL_SKILLS__", tool_skills or "(none)")
         try:
             definition = extract_json(self.llm(prompt))
         except Exception as exc:  # noqa: BLE001

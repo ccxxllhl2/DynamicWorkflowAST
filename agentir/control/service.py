@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from agentir.builder.assemble import assemble_workflow
 from agentir.builder.block_builder import BlockBuilder
+from agentir.connectors.admin import load_skills_for_text, planner_catalog, rebuild_skills
 from agentir.ir.schema import bump_patch, workflow_from_dict, workflow_to_dict
 from agentir.ir.walk import iter_leaves, replace_leaf
 from agentir.planner.framework import FrameworkPlanner
@@ -40,6 +41,7 @@ class ControlService:
             self.store.upsert_provider(provider_id, "local", name)
         for tool_id in TOOL_IDS:
             self.store.upsert_tool(tool_id, tool_id)
+        rebuild_skills(self.store)
 
     def begin_build(self, requirement: str, file_text: str = "") -> dict[str, Any]:
         build_id = self.store.create_build(requirement, file_text)
@@ -60,6 +62,7 @@ class ControlService:
             file_text,
             providers=sorted(self.store.provider_ids()),
             tools=sorted(self.store.tool_ids()),
+            tool_catalog=planner_catalog(self.store),
         )
         if not planned.success or planned.framework is None:
             self.store.update_build(
@@ -150,12 +153,14 @@ class ControlService:
             "output_schema": leaf.output_schema,
             "provider_hint": getattr(leaf, "provider", ""),
             "tool_hint": getattr(leaf, "tool", ""),
+            "clause": instruction,
         }
         built = self.builder.build(
             slot,
             clarification=instruction,
             providers=sorted(self.store.provider_ids()),
             tools=sorted(self.store.tool_ids()),
+            tool_skills=load_skills_for_text(self.store, instruction),
         )
         if not built.success or built.definition is None:
             raise ValueError(built.error or "block update failed")
@@ -256,11 +261,18 @@ class ControlService:
             )
 
     def _build_slot(self, build_id: str, slot: dict[str, Any], clarification: str = "") -> None:
+        skill_text = " ".join(
+            [
+                str(slot.get("clause") or ""),
+                clarification,
+            ]
+        )
         result = self.builder.build(
             slot,
             clarification=clarification,
             providers=sorted(self.store.provider_ids()),
             tools=sorted(self.store.tool_ids()),
+            tool_skills=load_skills_for_text(self.store, skill_text),
         )
         if result.success and result.definition is not None:
             self.store.upsert_build_block(build_id, slot["block_id"], "built", result.definition)

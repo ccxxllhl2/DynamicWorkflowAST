@@ -113,6 +113,7 @@ class AgentIRWorkflow:
         request = {
             "provider": node.get("provider"),
             "tool": node.get("tool"),
+            "arguments": node.get("arguments") or {},
             "instruction": node.get("instruction") or "",
             "payload": payload,
             "input_schema": node.get("input_schema") or {"type": "object"},

@@ -121,6 +121,7 @@ async function runLeaf(node: Json, context: Json, runId: string, setCurrent: (bl
   const request = {
     provider: node.provider,
     tool: node.tool,
+    arguments: node.arguments || {},
     instruction: node.instruction || "",
     payload,
     input_schema: node.input_schema || { type: "object" },

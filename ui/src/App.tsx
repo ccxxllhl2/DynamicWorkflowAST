@@ -17,7 +17,8 @@ import {
 } from "./api/client";
 import AdminPanel from "./components/AdminPanel";
 import MarkdownView from "./components/MarkdownView";
-import type { BuildRecord, IRNode, RunRecord, SessionUser, WorkflowListItem, WorkflowManifest } from "./types";
+import McpAppModal from "./components/McpAppModal";
+import type { BuildRecord, IRNode, McpAppPayload, RunRecord, SessionUser, WorkflowListItem, WorkflowManifest } from "./types";
 import { buildBlockView, findBlock } from "./utils/block-view";
 import "./App.css";
 
@@ -77,6 +78,19 @@ function blockState(
   return "Pending";
 }
 
+function findMcpApp(run: RunRecord | null): McpAppPayload | null {
+  const blocks = run?.result?.blocks || run?.snapshot?.blocks || {};
+  for (const block of Object.values(blocks)) {
+    const app = block?._mcp_app;
+    if (app && typeof app === "object" && "html" in (app as Record<string, unknown>)) {
+      return app as McpAppPayload;
+    }
+  }
+  const outputApp = run?.result?.output?._mcp_app;
+  if (outputApp && typeof outputApp === "object") return outputApp as McpAppPayload;
+  return null;
+}
+
 function outputText(value: Record<string, unknown> | undefined): string {
   if (!value) return "";
   if (typeof value.text === "string") return value.text;
@@ -104,6 +118,8 @@ export default function App() {
   const [rebuildNote, setRebuildNote] = useState("");
   const [noticeOpen, setNoticeOpen] = useState(true);
   const [error, setError] = useState("");
+  const [mcpApp, setMcpApp] = useState<McpAppPayload | null>(null);
+  const [mcpClosed, setMcpClosed] = useState("");
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({
     input: { x: 36, y: 110 },
     block: { x: 280, y: 110 },
@@ -153,6 +169,14 @@ export default function App() {
     }, 700);
     return () => window.clearInterval(timer);
   }, [build, refresh]);
+
+  useEffect(() => {
+    const app = findMcpApp(run);
+    if (!app) return;
+    const key = `${run?.run_id || ""}:${app.resource_uri}`;
+    if (mcpClosed === key) return;
+    setMcpApp(app);
+  }, [run, mcpClosed]);
 
   useEffect(() => {
     if (!run || run.status !== "running") return;
@@ -507,6 +531,15 @@ export default function App() {
         </div>
       )}
       </>
+      )}
+      {mcpApp && (
+        <McpAppModal
+          app={mcpApp}
+          onClose={() => {
+            setMcpClosed(`${run?.run_id || ""}:${mcpApp.resource_uri}`);
+            setMcpApp(null);
+          }}
+        />
       )}
     </div>
   );

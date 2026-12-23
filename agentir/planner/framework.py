@@ -45,6 +45,16 @@ Rules:
 - Registered providers: {providers}
 - Registered tools: {tools}
 
+{tool_catalog}
+
+Connector rules:
+- Do not choose the concrete connector tool.
+- If a clause may need a connector, set that slot kind to tool and append:
+  May be need tool:
+  * Tool Name, load this tool skill at the listed path
+- The Builder reads those skills and fills the tool id and arguments.
+- REST endpoints and MCP tools are called directly by the workflow tool block.
+
 Requirement:
 {requirement}
 
@@ -77,12 +87,14 @@ class FrameworkPlanner:
         file_text: str = "",
         providers: list[str] | None = None,
         tools: list[str] | None = None,
+        tool_catalog: str = "",
     ) -> FrameworkResult:
         prompt = _FRAMEWORK_PROMPT.format(
             requirement=requirement,
             file_text=file_text or "(none)",
             providers=", ".join(providers or []),
             tools=", ".join(tools or []),
+            tool_catalog=tool_catalog or "## API Tool\n* (none)\n\n## MCP Tool\n* (none)",
         )
         try:
             framework = extract_json(self.llm(prompt))

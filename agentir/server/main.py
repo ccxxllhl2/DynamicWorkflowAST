@@ -94,6 +94,12 @@ def create_app(
         path = request.url.path
         if request.method == "OPTIONS" or path in OPEN_PATHS or not path.startswith("/api/v1"):
             return await call_next(request)
+        if path.startswith("/api/v1/internal/"):
+            expected = config.worker_token
+            given = request.headers.get("x-agentir-worker") or ""
+            if not expected or given != expected:
+                return JSONResponse({"detail": "worker token required"}, status_code=401)
+            return await call_next(request)
         header = request.headers.get("authorization") or ""
         token = header[7:].strip() if header.lower().startswith("bearer ") else ""
         if not token:

@@ -13,6 +13,23 @@ function validate(schema: Json, payload: Json, label: string): void {
   }
 }
 
+async function invokeRemoteTool(tool: string, payload: Json, args: Json): Promise<Json> {
+  const base = process.env.AGENTIR_API_URL || "http://127.0.0.1:8000";
+  const token = process.env.AGENTIR_WORKER_TOKEN || "";
+  if (!token) throw new Error("AGENTIR_WORKER_TOKEN is not set");
+  const response = await fetch(`${base}/api/v1/internal/tools/invoke`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-AgentIR-Worker": token,
+    },
+    body: JSON.stringify({ tool, payload, arguments: args }),
+  });
+  const body = (await response.json()) as { detail?: string } & Json;
+  if (!response.ok) throw new Error(body.detail || `tool invoke failed: ${response.status}`);
+  return body;
+}
+
 function remember(key: string, value: Json): Json {
   const existing = seen.get(key);
   if (existing) return existing;
@@ -111,8 +128,12 @@ export async function run_tool_block(request: Json): Promise<Json> {
   if (seen.has(key)) return seen.get(key)!;
   const payload = { ...((request.payload as Json) || {}) };
   validate((request.input_schema as Json) || { type: "object" }, payload, "input");
-  if (request.tool !== "calculator") throw new Error(`tool '${String(request.tool)}' is not registered`);
-  const result = { result: safeCalc(String(payload.expression || "")) };
+  let result: Json;
+  if (request.tool === "calculator") {
+    result = { result: safeCalc(String(payload.expression || "")) };
+  } else {
+    result = await invokeRemoteTool(String(request.tool), payload, (request.arguments as Json) || {});
+  }
   validate((request.output_schema as Json) || { type: "object" }, result, "output");
   return remember(key, result);
 }
