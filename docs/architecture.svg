@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2480" height="1720" viewBox="0 0 2480 1720">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1f2937"/>
+    </marker>
+    <style>
+      .title { font: 700 34px "Noto Sans", "DejaVu Sans", sans-serif; fill: #111827; }
+      .sub { font: 400 16px "Noto Sans", "DejaVu Sans", sans-serif; fill: #4b5563; }
+      .band { font: 700 13px "Noto Sans", "DejaVu Sans", sans-serif; fill: #64748b; letter-spacing: 1.2px; }
+      .h { font: 700 18px "Noto Sans", "DejaVu Sans", sans-serif; fill: #0f172a; }
+      .t { font: 400 14px "Noto Sans", "DejaVu Sans", sans-serif; fill: #334155; }
+      .w { font: 700 12px "Noto Sans", "DejaVu Sans", sans-serif; fill: #1e293b; }
+      .al { font: 700 12px "Noto Sans", "DejaVu Sans", sans-serif; fill: #0f172a; }
+      .note { font: 400 13px "Noto Sans", "DejaVu Sans", sans-serif; fill: #475569; }
+    </style>
+  </defs>
+
+  <rect width="2480" height="1720" fill="#eef2f6"/>
+  <text x="56" y="46" class="title">AgentIR control plane — technical architecture</text>
+  <text x="56" y="74" class="sub">Implemented system. Default local start uses temporal/ binaries, FastAPI, the TypeScript worker, and the Vite UI. Docker Compose is an optional Temporal-only path.</text>
+
+  <!-- CLIENTS -->
+  <rect x="48" y="96" width="2384" height="196" rx="16" fill="#f8fafc" stroke="#d0d7e2"/>
+  <text x="64" y="120" class="band">CLIENTS</text>
+
+  <rect x="68" y="134" width="1520" height="140" rx="12" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="88" y="162" class="h">Browser UI</text>
+  <text x="88" y="188" class="t">React + Vite workspace. Sign-in is required; there is no registration page.</text>
+  <text x="88" y="210" class="t">Build, inspect the graph, run a workflow, answer a HITL pause, and request a block update.</text>
+  <text x="88" y="232" class="t">Admins open Management for accounts, models, REST APIs, and MCP servers.</text>
+  <text x="88" y="258" class="w">ui/  ·  localhost:5173  ·  /api proxied to the control plane</text>
+
+  <rect x="1612" y="134" width="796" height="140" rx="12" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="1632" y="162" class="h">Temporal UI</text>
+  <text x="1632" y="190" class="t">Operator view of self-hosted Temporal executions,</text>
+  <text x="1632" y="212" class="t">history, and task queues.</text>
+  <text x="1632" y="258" class="w">temporal/  ·  localhost:8080</text>
+
+  <!-- CONTROL PLANE -->
+  <rect x="48" y="348" width="2384" height="456" rx="16" fill="#f8fafc" stroke="#d0d7e2"/>
+  <text x="64" y="372" class="band">CONTROL PLANE  ·  agentir/</text>
+
+  <rect x="68" y="388" width="740" height="148" rx="12" fill="#ccfbf1" stroke="#2dd4bf"/>
+  <text x="88" y="416" class="h">Control-plane API</text>
+  <text x="88" y="442" class="t">FastAPI. Session token required except login and health.</text>
+  <text x="88" y="464" class="t">Builds, rebuilds, workflows, runs, HITL signals, audit.</text>
+  <text x="88" y="486" class="t">Worker tool calls use a separate internal token.</text>
+  <text x="88" y="516" class="w">agentir/server  ·  localhost:8000</text>
+
+  <rect x="832" y="388" width="760" height="148" rx="12" fill="#ccfbf1" stroke="#2dd4bf"/>
+  <text x="852" y="416" class="h">Login and admin management</text>
+  <text x="852" y="442" class="t">Accounts are admin or user. The first admin is created at startup.</text>
+  <text x="852" y="464" class="t">Admins create accounts, choose planner and builder models,</text>
+  <text x="852" y="486" class="t">and configure REST hosts, endpoints, and MCP servers.</text>
+  <text x="852" y="516" class="w">agentir/auth.py  ·  Management tab  ·  /api/v1/admin</text>
+
+  <rect x="1616" y="388" width="792" height="148" rx="12" fill="#ccfbf1" stroke="#2dd4bf"/>
+  <text x="1636" y="416" class="h">Run start, query, and HITL signal</text>
+  <text x="1636" y="442" class="t">A published manifest is pinned and started on Temporal.</text>
+  <text x="1636" y="464" class="t">The API queries the current block. When a HITL node waits,</text>
+  <text x="1636" y="486" class="t">the UI pauses and the user signal is sent back to Temporal.</text>
+  <text x="1636" y="516" class="w">POST /runs  ·  POST /runs/{id}/signals</text>
+
+  <rect x="68" y="580" width="500" height="196" rx="12" fill="#ffedd5" stroke="#fb923c"/>
+  <text x="88" y="610" class="h">Framework Planner</text>
+  <text x="88" y="638" class="t">Stronger model. Splits a requirement or</text>
+  <text x="88" y="660" class="t">file text into clauses, schemas, control</text>
+  <text x="88" y="682" class="t">flow, and block slots. Sees tool names</text>
+  <text x="88" y="704" class="t">and Skill paths, not full tool manuals.</text>
+  <text x="88" y="752" class="w">agentir/planner  ·  in-process build</text>
+
+  <rect x="668" y="580" width="500" height="196" rx="12" fill="#ffedd5" stroke="#fb923c"/>
+  <text x="688" y="610" class="h">Parallel Block Builders</text>
+  <text x="688" y="638" class="t">Faster model. One builder per slot,</text>
+  <text x="688" y="660" class="t">run together in a thread pool.</text>
+  <text x="688" y="682" class="t">A failed block can be rebuilt alone</text>
+  <text x="688" y="704" class="t">after the user supplies the missing detail.</text>
+  <text x="688" y="752" class="w">agentir/builder  ·  ThreadPoolExecutor</text>
+
+  <rect x="1268" y="580" width="500" height="196" rx="12" fill="#ffedd5" stroke="#fb923c"/>
+  <text x="1288" y="610" class="h">Assembly and validation</text>
+  <text x="1288" y="638" class="t">Assembler fills the framework with</text>
+  <text x="1288" y="660" class="t">built block versions. Validator checks</text>
+  <text x="1288" y="682" class="t">the manifest. A passing build is stored</text>
+  <text x="1288" y="704" class="t">as published. Approve API also exists.</text>
+  <text x="1288" y="752" class="w">assemble.py  ·  validator</text>
+
+  <rect x="1868" y="580" width="540" height="196" rx="12" fill="#ffedd5" stroke="#fb923c"/>
+  <text x="1888" y="610" class="h">Block registry and update</text>
+  <text x="1888" y="638" class="t">Versioned blocks and manifests live</text>
+  <text x="1888" y="660" class="t">in PostgreSQL. A conversation rebuilds</text>
+  <text x="1888" y="682" class="t">one block, writes a new block version,</text>
+  <text x="1888" y="704" class="t">and bumps the workflow version.</text>
+  <text x="1888" y="752" class="w">tables blocks and workflows</text>
+
+  <!-- EXECUTION + STORE -->
+  <rect x="48" y="860" width="1540" height="420" rx="16" fill="#f8fafc" stroke="#d0d7e2"/>
+  <text x="64" y="884" class="band">EXECUTION  ·  SELF-HOSTED TEMPORAL</text>
+
+  <rect x="68" y="900" width="720" height="164" rx="12" fill="#ede9fe" stroke="#a78bfa"/>
+  <text x="88" y="928" class="h">Temporal Service</text>
+  <text x="88" y="954" class="t">Local Temporal 1.33 frontend for start,</text>
+  <text x="88" y="976" class="t">signal, query, and worker polling.</text>
+  <text x="88" y="998" class="t">Namespace default. Queue agentir-runtime.</text>
+  <text x="88" y="1040" class="w">temporal/scripts  ·  localhost:7233</text>
+
+  <rect x="836" y="900" width="728" height="164" rx="12" fill="#ede9fe" stroke="#a78bfa"/>
+  <text x="856" y="928" class="h">Temporal Worker</text>
+  <text x="856" y="954" class="t">TypeScript SDK worker interprets the</text>
+  <text x="856" y="976" class="t">published AgentIR manifest. Control flow</text>
+  <text x="856" y="998" class="t">stays in the workflow; leaves run as activities.</text>
+  <text x="856" y="1040" class="w">temporal/worker</text>
+
+  <rect x="68" y="1092" width="720" height="164" rx="12" fill="#ede9fe" stroke="#a78bfa"/>
+  <text x="88" y="1120" class="h">Workflow runtime and HITL pause</text>
+  <text x="88" y="1146" class="t">Sequence, parallel, condition, loop, and child</text>
+  <text x="88" y="1168" class="t">workflows are deterministic. A HITL node waits</text>
+  <text x="88" y="1190" class="t">on submit_hitl. Local providers and calculator</text>
+  <text x="88" y="1212" class="t">run inside the worker.</text>
+  <text x="88" y="1240" class="w">workflows.ts  ·  activities.ts</text>
+
+  <rect x="836" y="1092" width="728" height="164" rx="12" fill="#e2e8f0" stroke="#94a3b8"/>
+  <text x="856" y="1120" class="h">Temporal runtime persistence</text>
+  <text x="856" y="1146" class="t">Default local start uses TEMPORAL_PERSISTENCE=auto.</text>
+  <text x="856" y="1168" class="t">The current project database is documented as</text>
+  <text x="856" y="1190" class="t">PostgreSQL 10.21, so workflow history stays in</text>
+  <text x="856" y="1212" class="t">local SQLite files.</text>
+  <text x="856" y="1240" class="w">temporal/.data/temporal.db and visibility.db</text>
+
+  <rect x="1612" y="860" width="820" height="420" rx="16" fill="#f8fafc" stroke="#d0d7e2"/>
+  <text x="1628" y="884" class="band">CONTROL-PLANE STORE</text>
+
+  <rect x="1632" y="900" width="780" height="356" rx="12" fill="#e2e8f0" stroke="#94a3b8"/>
+  <text x="1652" y="932" class="h">PostgreSQL control-plane database</text>
+  <text x="1652" y="964" class="t">Application state for the running product.</text>
+  <text x="1652" y="988" class="t">Schema: database/001_init.sql.</text>
+  <text x="1652" y="1020" class="t">Users, sessions, and model settings</text>
+  <text x="1652" y="1044" class="t">Builds, block registry, and workflow manifests</text>
+  <text x="1652" y="1068" class="t">Run records and audit events</text>
+  <text x="1652" y="1092" class="t">REST hosts and endpoints, MCP servers and tools</text>
+  <text x="1652" y="1116" class="t">Connector Skills, providers, and tools</text>
+  <text x="1652" y="1152" class="t">Isolated tests can fall back to SQLite when</text>
+  <text x="1652" y="1174" class="t">DATABASE_URL is unset.</text>
+  <text x="1652" y="1228" class="w">PostgreSQL  ·  public schema  ·  not Temporal history</text>
+
+  <!-- EXTERNAL -->
+  <rect x="48" y="1336" width="2384" height="268" rx="16" fill="#f8fafc" stroke="#d0d7e2"/>
+  <text x="64" y="1360" class="band">EXTERNAL SYSTEMS</text>
+
+  <rect x="68" y="1376" width="740" height="204" rx="12" fill="#dcfce7" stroke="#4ade80"/>
+  <text x="88" y="1406" class="h">LLM providers</text>
+  <text x="88" y="1434" class="t">Planner and builders call one active</text>
+  <text x="88" y="1456" class="t">OpenAI-compatible vendor.</text>
+  <text x="88" y="1478" class="t">Admin catalog: DeepSeek (Pro and Flash),</text>
+  <text x="88" y="1500" class="t">Grok, OpenAI, and Claude.</text>
+  <text x="88" y="1556" class="w">agentir/llm</text>
+
+  <rect x="832" y="1376" width="760" height="204" rx="12" fill="#dcfce7" stroke="#4ade80"/>
+  <text x="852" y="1406" class="h">REST API connectors</text>
+  <text x="852" y="1434" class="t">Admins register hosts and endpoints.</text>
+  <text x="852" y="1456" class="t">A tool activity calls the control plane,</text>
+  <text x="852" y="1478" class="t">which invokes the configured HTTP endpoint.</text>
+  <text x="852" y="1556" class="w">agentir/connectors/gateway.py</text>
+
+  <rect x="1616" y="1376" width="792" height="204" rx="12" fill="#dcfce7" stroke="#4ade80"/>
+  <text x="1636" y="1406" class="h">MCP client</text>
+  <text x="1636" y="1434" class="t">Admins register remote MCP servers.</text>
+  <text x="1636" y="1456" class="t">The client discovers tools over Streamable HTTP</text>
+  <text x="1636" y="1478" class="t">or legacy SSE, then workflow tool blocks call them.</text>
+  <text x="1636" y="1556" class="w">agentir/connectors/mcp_client.py</text>
+
+  <!-- ARROWS -->
+  <!-- Browser UI -> API, label in the client/control gutter -->
+  <path d="M 360 274 L 360 388" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <rect x="372" y="312" width="78" height="18" rx="3" fill="#eef2f6"/>
+  <text x="378" y="325" class="al">HTTP /api</text>
+
+  <!-- Temporal UI -> Temporal Service via right margin -->
+  <path d="M 2010 274 L 2010 318 L 2452 318 L 2452 840 L 428 840 L 428 900" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <rect x="2140" y="322" width="86" height="18" rx="3" fill="#eef2f6"/>
+  <text x="2146" y="335" class="al">gRPC view</text>
+
+  <!-- Run/HITL -> Temporal Service via right margin, lower gutter -->
+  <path d="M 2408 462 L 2436 462 L 2436 824 L 428 824 L 428 900" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <rect x="1680" y="806" width="168" height="18" rx="3" fill="#eef2f6"/>
+  <text x="1686" y="819" class="al">start / query / signal</text>
+
+  <!-- Temporal Service <-> Worker -->
+  <path d="M 788 960 L 836 960" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <path d="M 836 1004 L 788 1004" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <rect x="788" y="1018" width="46" height="18" rx="3" fill="#f8fafc"/>
+  <text x="794" y="1031" class="al">tasks</text>
+
+  <!-- Temporal Service -> SQLite, through the gap between the two execution rows -->
+  <path d="M 428 1064 L 428 1078 L 1200 1078 L 1200 1092" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <rect x="860" y="1068" width="62" height="16" rx="3" fill="#f8fafc"/>
+  <text x="868" y="1080" class="al">history</text>
+
+  <!-- Control plane -> PostgreSQL -->
+  <path d="M 2408 678 L 2436 678 L 2436 840 L 2022 840 L 2022 900" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <rect x="2040" y="822" width="40" height="18" rx="3" fill="#eef2f6"/>
+  <text x="2048" y="835" class="al">SQL</text>
+
+  <!-- Planner pipeline -->
+  <path d="M 568 678 L 668 678" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <path d="M 1168 678 L 1268 678" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <path d="M 1768 678 L 1868 678" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- Planner/Builders -> LLM via left margin -->
+  <path d="M 68 678 L 28 678 L 28 1478 L 68 1478" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <rect x="36" y="1288" width="78" height="18" rx="3" fill="#eef2f6"/>
+  <text x="42" y="1301" class="al">LLM calls</text>
+
+  <!-- Worker -> API tool invoke, gap between top control boxes and pipeline -->
+  <path d="M 1000 900 L 1000 812 L 1218 812 L 1218 558 L 438 558 L 438 536" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <rect x="700" y="540" width="92" height="18" rx="3" fill="#eef2f6"/>
+  <text x="706" y="553" class="al">tool invoke</text>
+
+  <!-- Control plane gateway -> REST and MCP -->
+  <path d="M 1212 1280 L 1212 1376" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <rect x="1224" y="1308" width="48" height="18" rx="3" fill="#eef2f6"/>
+  <text x="1232" y="1321" class="al">HTTP</text>
+  <path d="M 2012 1280 L 2012 1376" stroke="#1f2937" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+  <rect x="2024" y="1308" width="42" height="18" rx="3" fill="#eef2f6"/>
+  <text x="2032" y="1321" class="al">MCP</text>
+
+  <text x="56" y="1636" class="note">Optional compose path, not drawn as a second cluster: deploy/docker-compose.yml can start Temporal 1.33, Temporal UI, and PostgreSQL 16 for Temporal only.</text>
+  <text x="56" y="1658" class="note">Left off for readability: isolated-test SQLite schema in sql/, unused Python workflow modules under agentir/runtime/, per-table names, OpenAPI docs, and extra LLM presets not in the admin catalog.</text>
+  <text x="56" y="1680" class="note">Planner to builders to assembly is shown by the arrows between those boxes. No secrets, keys, or connection strings are shown.</text>
+</svg>
