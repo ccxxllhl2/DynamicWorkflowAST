@@ -47,8 +47,9 @@
 5. 只读流程 UI、Diff、合规签核
 6. Self-host Temporal 执行、Worker 调度与扩容
 7. Agent Provider 与工具适配
-8. 审计留痕
-9. 开发过程的 `.ailog` 编码日志
+8. Admin 配置的 REST 连接器与 MCP Client；每个工具一份 Skill，Planner 只挂目录，Builder 填写参数，工作流直接调用
+9. 审计留痕
+10. 开发过程的 `.ailog` 编码日志
 
 ### 2.2 明确不做（当前基线）
 
@@ -134,6 +135,8 @@ Self-host Temporal（内网）
 - 上传文件（制度、需求说明、操作规程等）。文件先抽成子句 / 子需求，再进入规划
 
 ### 5.2 Framework Planner（强模型）
+
+Planner 系统提示词包含当前连接器目录，只列工具名和 Skill 路径，不加载完整说明书。Planner 不替 Builder 选定具体连接器。若某条子需求可能用到工具，把工具名和 Skill 路径追加到该 slot 的 clause 末尾。REST Endpoint 与 MCP Tool 都由工作流的 tool block 直接调用，不挂到 agent 节点。
 
 输出 Framework Manifest，不输出 block 实现细节：
 

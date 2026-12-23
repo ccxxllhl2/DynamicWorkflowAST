@@ -97,3 +97,82 @@ CREATE TABLE IF NOT EXISTS app_settings (
     setting_key TEXT PRIMARY KEY,
     setting_value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS api_hosts (
+    host_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    base_url TEXT NOT NULL,
+    headers_json TEXT NOT NULL DEFAULT '{}',
+    auth_type TEXT NOT NULL DEFAULT 'none',
+    auth_header TEXT NOT NULL DEFAULT '',
+    auth_secret TEXT NOT NULL DEFAULT '',
+    timeout_seconds INTEGER NOT NULL DEFAULT 30,
+    description TEXT NOT NULL,
+    allow_private INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS api_endpoints (
+    endpoint_id TEXT PRIMARY KEY,
+    host_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    method TEXT NOT NULL,
+    path TEXT NOT NULL,
+    headers_json TEXT NOT NULL DEFAULT '{}',
+    query_json TEXT NOT NULL DEFAULT '{}',
+    body_template TEXT NOT NULL DEFAULT '',
+    input_schema_json TEXT NOT NULL DEFAULT '{}',
+    description TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (host_id, slug)
+);
+
+CREATE TABLE IF NOT EXISTS mcp_servers (
+    server_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    transport TEXT NOT NULL,
+    url TEXT NOT NULL,
+    headers_json TEXT NOT NULL DEFAULT '{}',
+    auth_type TEXT NOT NULL DEFAULT 'none',
+    auth_header TEXT NOT NULL DEFAULT '',
+    auth_secret TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL,
+    allow_private INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'saved',
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mcp_tools (
+    tool_row_id TEXT PRIMARY KEY,
+    server_id TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    description TEXT NOT NULL,
+    input_schema_json TEXT NOT NULL DEFAULT '{}',
+    ui_resource_uri TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (server_id, tool_name)
+);
+
+CREATE TABLE IF NOT EXISTS connector_skills (
+    skill_id TEXT PRIMARY KEY,
+    tool_id TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    skill_path TEXT NOT NULL UNIQUE,
+    content TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_endpoints_host ON api_endpoints (host_id);
+CREATE INDEX IF NOT EXISTS idx_mcp_tools_server ON mcp_tools (server_id);

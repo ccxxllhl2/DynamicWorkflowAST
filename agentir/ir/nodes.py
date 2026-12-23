@@ -38,6 +38,7 @@ class ToolNode(BlockFields):
 
     type: Literal["tool"] = "tool"
     tool: str = Field(..., min_length=1)
+    arguments: dict[str, Any] = Field(default_factory=dict)
 
 
 class HitlNode(BlockFields):

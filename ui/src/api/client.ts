@@ -89,3 +89,45 @@ export const signalRun = (runId: string, blockId: string, approved: boolean, not
     method: "POST",
     body: JSON.stringify({ block_id: blockId, approved, notes }),
   });
+
+export const listConnectors = () => request<import("../types").ConnectorCatalog>("/api/v1/admin/connectors");
+export const saveHost = (body: Record<string, unknown>, hostId?: string) =>
+  request<import("../types").ApiHost>(hostId ? `/api/v1/admin/connectors/hosts/${hostId}` : "/api/v1/admin/connectors/hosts", {
+    method: hostId ? "PUT" : "POST",
+    body: JSON.stringify(body),
+  });
+export const deleteHost = (hostId: string) =>
+  request(`/api/v1/admin/connectors/hosts/${hostId}`, { method: "DELETE" });
+export const saveEndpoint = (hostId: string, body: Record<string, unknown>, endpointId?: string) =>
+  request<import("../types").ApiEndpoint>(
+    endpointId
+      ? `/api/v1/admin/connectors/hosts/${hostId}/endpoints/${endpointId}`
+      : `/api/v1/admin/connectors/hosts/${hostId}/endpoints`,
+    { method: endpointId ? "PUT" : "POST", body: JSON.stringify(body) },
+  );
+export const deleteEndpoint = (endpointId: string) =>
+  request(`/api/v1/admin/connectors/endpoints/${endpointId}`, { method: "DELETE" });
+export const saveMcpServer = (body: Record<string, unknown>, serverId?: string) =>
+  request<import("../types").McpServer>(serverId ? `/api/v1/admin/connectors/mcp/${serverId}` : "/api/v1/admin/connectors/mcp", {
+    method: serverId ? "PUT" : "POST",
+    body: JSON.stringify(body),
+  });
+export const deleteMcpServer = (serverId: string) =>
+  request(`/api/v1/admin/connectors/mcp/${serverId}`, { method: "DELETE" });
+export const discoverMcp = (serverId: string) =>
+  request<import("../types").McpServer>(`/api/v1/admin/connectors/mcp/${serverId}/discover`, { method: "POST" });
+export const updateMcpTool = (toolRowId: string, body: Record<string, unknown>) =>
+  request<import("../types").McpTool>(`/api/v1/admin/connectors/mcp/tools/${toolRowId}`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+export const testConnectorTool = (toolId: string, args: Record<string, unknown>) =>
+  request<Record<string, unknown>>(`/api/v1/admin/connectors/tools/${encodeURIComponent(toolId)}/test`, {
+    method: "POST",
+    body: JSON.stringify({ arguments: args }),
+  });
+export const callMcpTool = (serverId: string, toolName: string, args: Record<string, unknown>) =>
+  request<Record<string, unknown>>("/api/v1/mcp/tools/call", {
+    method: "POST",
+    body: JSON.stringify({ server_id: serverId, tool_name: toolName, arguments: args }),
+  });

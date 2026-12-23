@@ -35,6 +35,7 @@ class ServerConfig:
     temporal_address: str = "localhost:7233"
     admin_username: str = "admin"
     admin_password: str = ""
+    worker_token: str = ""
     title: str = "AgentIR Control Plane"
     description: str = "Build, approve, and run deterministic AgentIR workflows."
     version: str = "0.2.0"
@@ -63,6 +64,7 @@ class ServerConfig:
             temporal_address=str(overrides.get("temporal_address", os.getenv("TEMPORAL_ADDRESS", "localhost:7233"))),
             admin_username=str(overrides.get("admin_username", os.getenv("AGENTIR_ADMIN_USERNAME", "admin"))),
             admin_password=str(overrides.get("admin_password", os.getenv("AGENTIR_ADMIN_PASSWORD", ""))),
+            worker_token=str(overrides.get("worker_token", os.getenv("AGENTIR_WORKER_TOKEN", ""))),
         )
 
     def is_ready(self) -> bool:

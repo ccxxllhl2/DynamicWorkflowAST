@@ -121,3 +121,82 @@ export interface SelectedNode {
   kind: string;
   irNode: IRNode;
 }
+
+export interface ApiEndpoint {
+  endpoint_id: string;
+  host_id: string;
+  name: string;
+  slug: string;
+  method: string;
+  path: string;
+  headers: Record<string, string>;
+  query: Record<string, string>;
+  body_template: string;
+  input_schema: Record<string, unknown>;
+  description: string;
+  enabled: boolean;
+  tool_id: string;
+  skill_path: string;
+}
+
+export interface ApiHost {
+  host_id: string;
+  name: string;
+  slug: string;
+  base_url: string;
+  headers: Record<string, string>;
+  auth_type: string;
+  auth_header: string;
+  auth_secret_set: boolean;
+  timeout_seconds: number;
+  description: string;
+  allow_private: boolean;
+  endpoints: ApiEndpoint[];
+}
+
+export interface McpTool {
+  tool_row_id: string;
+  server_id: string;
+  tool_name: string;
+  slug: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+  ui_resource_uri: string;
+  enabled: boolean;
+  tool_id: string;
+  skill_path: string;
+}
+
+export interface McpServer {
+  server_id: string;
+  name: string;
+  slug: string;
+  transport: string;
+  url: string;
+  headers: Record<string, string>;
+  auth_type: string;
+  auth_header: string;
+  auth_secret_set: boolean;
+  description: string;
+  allow_private: boolean;
+  status: string;
+  last_error: string;
+  tools: McpTool[];
+}
+
+export interface ConnectorCatalog {
+  hosts: ApiHost[];
+  servers: McpServer[];
+  catalog: string;
+  skills: { tool_id: string; kind: string; display_name: string; skill_path: string }[];
+}
+
+export interface McpAppPayload {
+  server_id: string;
+  server_name: string;
+  tool_name: string;
+  resource_uri: string;
+  html: string;
+  csp?: Record<string, string[]>;
+  prefers_border?: boolean;
+}

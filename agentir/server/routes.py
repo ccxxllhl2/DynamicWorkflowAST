@@ -9,6 +9,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from agentir.auth import GROUPS, hash_password, hash_token, new_token, session_expiry, verify_password
+from agentir.connectors import admin as connectors
+from agentir.connectors.gateway import invoke_connector
 from agentir.llm.catalog import catalog_payload
 from agentir.runtime import client as temporal_client
 from agentir.server.runtime_llm import apply_models, current_models
@@ -66,6 +68,18 @@ class ModelRequest(BaseModel):
     provider: str = Field(..., min_length=1)
     planner_model: str = Field(..., min_length=1)
     builder_model: str = Field(..., min_length=1)
+
+
+class ToolInvokeRequest(BaseModel):
+    tool: str = Field(..., min_length=1)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class McpCallRequest(BaseModel):
+    server_id: str = Field(..., min_length=1)
+    tool_name: str = Field(..., min_length=1)
+    arguments: dict[str, Any] = Field(default_factory=dict)
 
 
 def _service(request: Request):
@@ -357,3 +371,156 @@ async def signal_run(run_id: str, body: SignalRequest, request: Request) -> dict
 @router.get("/audit")
 def list_audit(request: Request, workflow_id: str | None = None) -> dict[str, Any]:
     return {"items": request.app.state.store.list_audit(workflow_id)}
+
+
+def _connector_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, KeyError):
+        return HTTPException(status_code=404, detail="connector not found")
+    return HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/admin/connectors")
+def list_connectors(request: Request) -> dict[str, Any]:
+    return connectors.list_connectors(request.app.state.store)
+
+
+@router.post("/admin/connectors/hosts")
+def create_host(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    try:
+        saved = connectors.save_host(request.app.state.store, body)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+    request.app.state.store.add_audit("connector_saved", f"API host {saved['name']}", request.state.user["username"])
+    return saved
+
+
+@router.put("/admin/connectors/hosts/{host_id}")
+def update_host(host_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+    try:
+        return connectors.save_host(request.app.state.store, body, host_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+
+
+@router.delete("/admin/connectors/hosts/{host_id}")
+def remove_host(host_id: str, request: Request) -> dict[str, Any]:
+    try:
+        connectors.delete_host(request.app.state.store, host_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+    return {"ok": True}
+
+
+@router.post("/admin/connectors/hosts/{host_id}/endpoints")
+def create_endpoint(host_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+    try:
+        saved = connectors.save_endpoint(request.app.state.store, host_id, body)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+    request.app.state.store.add_audit("connector_saved", f"API endpoint {saved['name']}", request.state.user["username"])
+    return saved
+
+
+@router.put("/admin/connectors/hosts/{host_id}/endpoints/{endpoint_id}")
+def update_endpoint(host_id: str, endpoint_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+    try:
+        return connectors.save_endpoint(request.app.state.store, host_id, body, endpoint_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+
+
+@router.delete("/admin/connectors/endpoints/{endpoint_id}")
+def remove_endpoint(endpoint_id: str, request: Request) -> dict[str, Any]:
+    try:
+        connectors.delete_endpoint(request.app.state.store, endpoint_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+    return {"ok": True}
+
+
+@router.post("/admin/connectors/mcp")
+def create_mcp(body: dict[str, Any], request: Request) -> dict[str, Any]:
+    try:
+        saved = connectors.save_server(request.app.state.store, body)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+    request.app.state.store.add_audit("connector_saved", f"MCP server {saved['name']}", request.state.user["username"])
+    return saved
+
+
+@router.put("/admin/connectors/mcp/{server_id}")
+def update_mcp(server_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+    try:
+        return connectors.save_server(request.app.state.store, body, server_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+
+
+@router.delete("/admin/connectors/mcp/{server_id}")
+def remove_mcp(server_id: str, request: Request) -> dict[str, Any]:
+    try:
+        connectors.delete_server(request.app.state.store, server_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+    return {"ok": True}
+
+
+@router.post("/admin/connectors/mcp/{server_id}/discover")
+def discover_mcp(server_id: str, request: Request) -> dict[str, Any]:
+    try:
+        return connectors.discover_server(request.app.state.store, server_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+
+
+@router.put("/admin/connectors/mcp/tools/{tool_row_id}")
+def update_mcp_tool(tool_row_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+    try:
+        return connectors.update_mcp_tool(request.app.state.store, tool_row_id, body)
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+
+
+@router.post("/admin/connectors/tools/{tool_id}/test")
+def test_connector_tool(tool_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+    try:
+        return connectors.test_tool(request.app.state.store, tool_id, body.get("arguments") or {})
+    except Exception as exc:  # noqa: BLE001
+        raise _connector_error(exc) from exc
+
+
+@router.get("/admin/connectors/skills/{skill_path:path}")
+def read_skill(skill_path: str, request: Request) -> dict[str, Any]:
+    skill = request.app.state.store.get_connector_skill(skill_path)
+    if skill is None:
+        raise HTTPException(status_code=404, detail="skill not found")
+    return skill
+
+
+@router.post("/internal/tools/invoke")
+def invoke_tool(body: ToolInvokeRequest, request: Request) -> dict[str, Any]:
+    try:
+        if body.tool == "calculator":
+            from agentir.providers.registry import run_tool
+
+            return run_tool(body.tool, body.payload)
+        return invoke_connector(request.app.state.store, body.tool, body.payload, body.arguments)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/mcp/tools/call")
+def call_mcp_from_app(body: McpCallRequest, request: Request) -> dict[str, Any]:
+    store = request.app.state.store
+    server = store.get_mcp_server(body.server_id)
+    if server is None:
+        raise HTTPException(status_code=404, detail="MCP server not found")
+    tool = next((item for item in store.list_mcp_tools(body.server_id) if item["tool_name"] == body.tool_name), None)
+    if tool is None or not tool.get("enabled"):
+        raise HTTPException(status_code=404, detail="MCP tool not found")
+    from agentir.connectors.skills import mcp_tool_id
+
+    try:
+        return invoke_connector(store, mcp_tool_id(server["slug"], tool["slug"]), body.arguments, body.arguments)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

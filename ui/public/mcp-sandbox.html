@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>MCP App sandbox</title>
+    <style>
+      html, body, iframe { margin: 0; width: 100%; height: 100%; border: 0; background: transparent; }
+    </style>
+  </head>
+  <body>
+    <iframe id="app" sandbox="allow-scripts allow-forms allow-popups" title="MCP App"></iframe>
+    <script>
+      const frame = document.getElementById("app");
+      window.addEventListener("message", (event) => {
+        if (event.source === window.parent && event.data && event.data.type === "agentir-load-app") {
+          frame.srcdoc = event.data.html || "";
+          return;
+        }
+        if (event.source === frame.contentWindow) {
+          window.parent.postMessage(event.data, "*");
+          return;
+        }
+        if (event.source === window.parent && frame.contentWindow) {
+          frame.contentWindow.postMessage(event.data, "*");
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { createUser, getModels, listUsers, setModels } from "../api/client";
-import type { AccountUser, ModelSettings } from "../types";
+import type { AccountUser, McpAppPayload, ModelSettings } from "../types";
+import ConnectorAdmin from "./ConnectorAdmin";
+import McpAppModal from "./McpAppModal";
 
 export default function AdminPanel() {
   const [users, setUsers] = useState<AccountUser[]>([]);
@@ -14,6 +16,7 @@ export default function AdminPanel() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
+  const [app, setApp] = useState<McpAppPayload | null>(null);
 
   async function refresh() {
     const [accountData, modelData] = await Promise.all([listUsers(), getModels()]);
@@ -151,6 +154,9 @@ export default function AdminPanel() {
           {busy ? "Saving…" : "Save models"}
         </button>
       </div>
+
+      <ConnectorAdmin onApp={setApp} />
+      {app && <McpAppModal app={app} onClose={() => setApp(null)} />}
     </section>
   );
 }
