@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   approveWorkflow,
   createBuild,
@@ -25,6 +25,15 @@ import "./App.css";
 
 const BUILDING = new Set(["planning", "building", "assembling"]);
 const STEPS = ["planning", "building", "assembling", "pending_approval", "published"];
+const STATUS_RANK: Record<string, number> = {
+  planning: 1,
+  building: 2,
+  assembling: 3,
+  needs_input: 3,
+  failed: 3,
+  pending_approval: 4,
+  published: 5,
+};
 
 type FlowNodeId = "input" | "block" | "output";
 
@@ -129,6 +138,8 @@ export default function App() {
     block: { x: 280, y: 110 },
     output: { x: 524, y: 110 },
   });
+  const buildRef = useRef<BuildRecord | null>(null);
+  buildRef.current = build;
 
   const refresh = useCallback(async () => {
     const data = await listWorkflows();
@@ -154,25 +165,59 @@ export default function App() {
     refresh().catch((err: Error) => setError(err.message));
   }, [refresh, user]);
 
+  const loadBuiltWorkflow = useCallback(async (workflowId: string, version?: string) => {
+    const manifestRecord = await getWorkflow(workflowId, version);
+    setManifest(manifestRecord);
+    setSelected({
+      workflow_id: manifestRecord.workflow_id,
+      workflow_version: manifestRecord.workflow_version,
+      name: manifestRecord.name,
+      status: manifestRecord.status,
+      created_at: "",
+    });
+    await refresh();
+  }, [refresh]);
+
   useEffect(() => {
     if (!build || !BUILDING.has(build.status)) return;
+    let cancelled = false;
+    let inFlight = false;
     const timer = window.setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
       getBuild(build.build_id)
         .then(async (record) => {
+          if (cancelled) return;
+          const current = buildRef.current;
+          if (current && current.build_id === record.build_id) {
+            const previous = STATUS_RANK[current.status] || 0;
+            const next = STATUS_RANK[record.status] || 0;
+            if (next < previous) return;
+          }
           setBuild(record);
           if (record.workflow_id && (record.status === "pending_approval" || record.status === "published")) {
-            const item = (await listWorkflows()).items.find((entry) => entry.workflow_id === record.workflow_id);
-            if (item) {
-              setSelected(item);
-              setManifest(await getWorkflow(item.workflow_id, item.workflow_version));
-            }
-            await refresh();
+            await loadBuiltWorkflow(record.workflow_id, record.workflow_version);
           }
         })
-        .catch((err: Error) => setError(err.message));
+        .catch((err: Error) => {
+          if (!cancelled) setError(err.message);
+        })
+        .finally(() => {
+          inFlight = false;
+        });
     }, 700);
-    return () => window.clearInterval(timer);
-  }, [build, refresh]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [build, loadBuiltWorkflow]);
+
+  useEffect(() => {
+    if (!build?.workflow_id) return;
+    if (build.status !== "pending_approval" && build.status !== "published") return;
+    if (manifest?.workflow_id === build.workflow_id && manifest.status === build.status) return;
+    loadBuiltWorkflow(build.workflow_id, build.workflow_version).catch((err: Error) => setError(err.message));
+  }, [build, manifest, loadBuiltWorkflow]);
 
   useEffect(() => {
     const app = findMcpApp(run);
@@ -268,12 +313,7 @@ export default function App() {
         const record = await rebuildBlock(build.build_id, openBlock, rebuildNote.trim());
         setBuild(record);
         if (record.workflow_id && (record.status === "pending_approval" || record.status === "published")) {
-          const item = (await listWorkflows()).items.find((entry) => entry.workflow_id === record.workflow_id);
-          if (item) {
-            setSelected(item);
-            setManifest(await getWorkflow(item.workflow_id, item.workflow_version));
-          }
-          await refresh();
+          await loadBuiltWorkflow(record.workflow_id, record.workflow_version);
         }
       } else if (manifest) {
         const next = await updateBlock(manifest.workflow_id, openBlock, rebuildNote.trim());
@@ -287,10 +327,12 @@ export default function App() {
   }
 
   async function onApprove() {
-    if (!manifest || manifest.status !== "pending_approval" || !user) return;
+    const workflowId = manifest?.workflow_id || build?.workflow_id;
+    const pending = manifest?.status === "pending_approval" || build?.status === "pending_approval";
+    if (!workflowId || !pending || !user) return;
     setError("");
     try {
-      const next = await approveWorkflow(manifest.workflow_id, user.username, user.username);
+      const next = await approveWorkflow(workflowId, user.username, user.username);
       setManifest(next);
       if (build) setBuild({ ...build, status: "published" });
       await refresh();
@@ -509,7 +551,7 @@ export default function App() {
               {link.label}
             </div>
           ))}
-          {manifest?.status === "pending_approval" && (
+          {(manifest?.status === "pending_approval" || build?.status === "pending_approval") && (
             <button className="primary" onClick={onApprove}>
               Approve and publish
             </button>
@@ -517,6 +559,7 @@ export default function App() {
           <button className="primary" onClick={onExecute} disabled={!manifest || manifest.status !== "published" || run?.status === "running"}>
             Execute
           </button>
+          {run?.status === "failed" && <p className="error">{String(run.result?.error || "Run failed.")}</p>}
           {error && <p className="error">{error}</p>}
         </section>
       </div>
@@ -665,7 +708,7 @@ function NodeDetail({
       <>
         <h3>{block.block_id}</h3>
         <p className="hint">Paused · waiting for review</p>
-        <MarkdownView source={block.prompt || ""} />
+        <MarkdownView source={(block.prompt || "").replaceAll("{{user_story}}", reviewText || "{{user_story}}")} />
         {reviewText && <MarkdownView source={reviewText} />}
         <div className="hitl-actions">
           <button className="yes" onClick={() => onHitl(true)}>Yes</button>

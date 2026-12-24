@@ -84,7 +84,7 @@ export interface RunRecord {
   workflow_version: string;
   status: string;
   input?: Record<string, unknown>;
-  result?: { input?: Record<string, unknown>; output?: Record<string, unknown>; blocks?: Record<string, Record<string, unknown>> } | null;
+  result?: { input?: Record<string, unknown>; output?: Record<string, unknown>; blocks?: Record<string, Record<string, unknown>>; error?: string } | null;
   current_block?: string;
   paused?: boolean;
   paused_block?: string;

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from agentir.control.service import normalize_run_input
 from agentir.server.config import ServerConfig
 from agentir.server.main import create_app
 from tests.fakes import fake_builder, fake_planner
@@ -123,6 +124,32 @@ def test_builders_run_in_parallel(tmp_path: Path) -> None:
     assert set(starts) == {"analyze", "approve", "write"}
     assert max(starts.values()) < min(ends.values())
     assert max(ends.values()) - min(starts.values()) < 0.9
+
+
+def test_run_input_fills_planner_required_fields() -> None:
+    manifest = {
+        "input_schema": {
+            "type": "object",
+            "properties": {"product_requirement": {"type": "string"}},
+            "required": ["product_requirement"],
+        },
+        "root": {
+            "type": "agent",
+            "block_id": "write_user_story",
+            "block_version": "1.0.0",
+            "provider": "local.writer",
+            "instruction": "Write a user story.",
+            "input_schema": {
+                "type": "object",
+                "properties": {"product_requirement": {"type": "string"}},
+                "required": ["product_requirement"],
+            },
+            "output_schema": {"type": "object"},
+        },
+    }
+    filled = normalize_run_input(manifest, {"text": "save a wishlist", "requirement": "save a wishlist"})
+    assert filled["product_requirement"] == "save a wishlist"
+    assert filled["requirement"] == "save a wishlist"
 
 
 def test_published_manifest_cannot_be_replaced_by_raw_edit(tmp_path: Path) -> None:
