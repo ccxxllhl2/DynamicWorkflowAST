@@ -322,12 +322,12 @@ class ControlService:
             )
             return
         self.store.update_build(build_id, status="assembling", questions_json=[], errors_json=[])
-        manifest["status"] = "published"
+        manifest["status"] = "pending_approval"
         self.store.save_workflow(manifest)
-        self.store.update_build(build_id, status="published", questions_json=[], errors_json=[])
+        self.store.update_build(build_id, status="pending_approval", questions_json=[], errors_json=[])
         self.store.add_audit(
             "build_completed",
-            "Workflow assembled and published",
+            "Workflow assembled and awaiting sign-off",
             "system",
             workflow_id=manifest["workflow_id"],
             workflow_version=manifest["workflow_version"],

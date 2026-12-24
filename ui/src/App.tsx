@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  approveWorkflow,
   createBuild,
   getBuild,
   getRun,
@@ -23,12 +24,13 @@ import { buildBlockView, findBlock } from "./utils/block-view";
 import "./App.css";
 
 const BUILDING = new Set(["planning", "building", "assembling"]);
-const STEPS = ["planning", "building", "assembling", "published"];
+const STEPS = ["planning", "building", "assembling", "pending_approval", "published"];
 
 type FlowNodeId = "input" | "block" | "output";
 
 function progressWidth(status: string): string {
   if (status === "published") return "100%";
+  if (status === "pending_approval") return "90%";
   if (status === "assembling") return "78%";
   if (status === "building") return "52%";
   if (status === "planning") return "22%";
@@ -38,7 +40,8 @@ function progressWidth(status: string): string {
 
 function progressText(build: BuildRecord | null, manifest: WorkflowManifest | null): string {
   if (!build && manifest?.status === "published") return "This workflow is published and ready to execute.";
-  if (!build) return "Create a workflow to see planning, building, assembling, and published.";
+  if (!build && manifest?.status === "pending_approval") return "This workflow is waiting for sign-off before it can be published.";
+  if (!build) return "Create a workflow to see planning, building, assembling, sign-off, and published.";
   if (build.status === "planning") return "Planning the framework: clauses, block slots, and control flow.";
   if (build.status === "building") {
     const total = build.framework?.slots?.length || build.blocks.length || 0;
@@ -52,6 +55,7 @@ function progressText(build: BuildRecord | null, manifest: WorkflowManifest | nu
     return `Building blocks in parallel: ${done} of ${total || "?"} done${building.length ? `. Now building ${building.join(", ")}` : ""}.`;
   }
   if (build.status === "assembling") return "Assembling block versions and validating the workflow.";
+  if (build.status === "pending_approval") return "Build assembled. Sign off to publish this workflow.";
   if (build.status === "published") return "Build published. The workflow is ready to execute.";
   if (build.status === "needs_input") return "A block needs clarification. Open that block and rebuild only that block.";
   if (build.status === "failed") return build.errors?.[0] || "Build failed.";
@@ -156,7 +160,7 @@ export default function App() {
       getBuild(build.build_id)
         .then(async (record) => {
           setBuild(record);
-          if (record.workflow_id && record.status === "published") {
+          if (record.workflow_id && (record.status === "pending_approval" || record.status === "published")) {
             const item = (await listWorkflows()).items.find((entry) => entry.workflow_id === record.workflow_id);
             if (item) {
               setSelected(item);
@@ -263,12 +267,33 @@ export default function App() {
       if (build && (build.status === "needs_input" || build.status === "failed")) {
         const record = await rebuildBlock(build.build_id, openBlock, rebuildNote.trim());
         setBuild(record);
+        if (record.workflow_id && (record.status === "pending_approval" || record.status === "published")) {
+          const item = (await listWorkflows()).items.find((entry) => entry.workflow_id === record.workflow_id);
+          if (item) {
+            setSelected(item);
+            setManifest(await getWorkflow(item.workflow_id, item.workflow_version));
+          }
+          await refresh();
+        }
       } else if (manifest) {
         const next = await updateBlock(manifest.workflow_id, openBlock, rebuildNote.trim());
         setManifest(next);
         await refresh();
       }
       setRebuildNote("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function onApprove() {
+    if (!manifest || manifest.status !== "pending_approval" || !user) return;
+    setError("");
+    try {
+      const next = await approveWorkflow(manifest.workflow_id, user.username, user.username);
+      setManifest(next);
+      if (build) setBuild({ ...build, status: "published" });
+      await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -484,6 +509,11 @@ export default function App() {
               {link.label}
             </div>
           ))}
+          {manifest?.status === "pending_approval" && (
+            <button className="primary" onClick={onApprove}>
+              Approve and publish
+            </button>
+          )}
           <button className="primary" onClick={onExecute} disabled={!manifest || manifest.status !== "published" || run?.status === "running"}>
             Execute
           </button>

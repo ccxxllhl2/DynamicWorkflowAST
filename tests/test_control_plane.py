@@ -52,8 +52,22 @@ def test_build_requires_single_block_rebuild(tmp_path: Path) -> None:
     )
     assert rebuilt.status_code == 200
     done = rebuilt.json()
-    assert done["status"] == "published"
+    assert done["status"] == "pending_approval"
     workflow_id = done["workflow_id"]
+
+    pending = client.get(f"/api/v1/workflows/{workflow_id}")
+    assert pending.status_code == 200
+    assert pending.json()["status"] == "pending_approval"
+
+    blocked = client.post(f"/api/v1/workflows/{workflow_id}/runs", json={"input": {"text": "hello"}})
+    assert blocked.status_code == 400
+
+    approved = client.post(
+        f"/api/v1/workflows/{workflow_id}/approve",
+        json={"actor": "alice", "approver": "compliance"},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "published"
 
     published = client.get(f"/api/v1/workflows/{workflow_id}")
     assert published.status_code == 200
@@ -105,7 +119,7 @@ def test_builders_run_in_parallel(tmp_path: Path) -> None:
     created = client.post("/api/v1/builds", json={"requirement": "analyze then approve then write"})
     assert created.status_code == 200
     build = _wait_build(client, created.json()["build_id"])
-    assert build["status"] == "published", build
+    assert build["status"] == "pending_approval", build
     assert set(starts) == {"analyze", "approve", "write"}
     assert max(starts.values()) < min(ends.values())
     assert max(ends.values()) - min(starts.values()) < 0.9
