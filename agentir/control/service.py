@@ -18,6 +18,65 @@ from agentir.validator import validate_workflow
 
 LLMCall = Callable[[str], str]
 
+_SKIP_INPUT_KEYS = {"approved", "review", "feedback", "notes", "user_story"}
+
+
+def normalize_run_input(manifest: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    """Fill planner-chosen required string fields from the requirement text."""
+    data = dict(payload or {})
+    text = ""
+    for key in ("requirement", "text", "product_requirement", "input"):
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            text = value.strip()
+            break
+    if not text:
+        for value in data.values():
+            if isinstance(value, str) and value.strip():
+                text = value.strip()
+                break
+    if text:
+        data.setdefault("text", text)
+        data.setdefault("requirement", text)
+
+    required: list[str] = []
+    schemas = [manifest.get("input_schema") or {}]
+
+    def collect(node: Any) -> None:
+        if not isinstance(node, dict):
+            return
+        if node.get("type") in {"agent", "tool", "hitl"}:
+            schemas.append(node.get("input_schema") or {})
+            return
+        for key in ("steps", "branches"):
+            for child in node.get(key) or []:
+                collect(child)
+        for key in ("true_branch", "false_branch", "body"):
+            if key in node:
+                collect(node[key])
+
+    collect(manifest.get("root"))
+    for schema in schemas:
+        for key in schema.get("required") or []:
+            if key not in required:
+                required.append(str(key))
+        properties = schema.get("properties") or {}
+        for key, spec in properties.items():
+            if key in required:
+                continue
+            if isinstance(spec, dict) and spec.get("type") == "string" and key not in _SKIP_INPUT_KEYS:
+                # Keep optional aliases available when the UI only sent requirement text.
+                if key in {"requirement", "text", "product_requirement"}:
+                    required.append(str(key))
+
+    for key in required:
+        if key in _SKIP_INPUT_KEYS:
+            continue
+        current = data.get(key)
+        if current in (None, "") and text:
+            data[key] = text
+    return data
+
 
 class ControlService:
     def __init__(
@@ -204,6 +263,7 @@ class ControlService:
         if manifest is None:
             raise ValueError("workflow is not published")
         pinned = self._pin_subworkflows(manifest)
+        payload = normalize_run_input(pinned, payload)
         run_id = new_id("run")
         record = {
             "run_id": run_id,
@@ -322,12 +382,12 @@ class ControlService:
             )
             return
         self.store.update_build(build_id, status="assembling", questions_json=[], errors_json=[])
-        manifest["status"] = "published"
+        manifest["status"] = "pending_approval"
         self.store.save_workflow(manifest)
-        self.store.update_build(build_id, status="published", questions_json=[], errors_json=[])
+        self.store.update_build(build_id, status="pending_approval", questions_json=[], errors_json=[])
         self.store.add_audit(
             "build_completed",
-            "Workflow assembled and published",
+            "Workflow assembled and awaiting sign-off",
             "system",
             workflow_id=manifest["workflow_id"],
             workflow_version=manifest["workflow_version"],

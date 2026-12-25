@@ -78,6 +78,11 @@ export const updateBlock = (id: string, blockId: string, instruction: string) =>
     method: "POST",
     body: JSON.stringify({ instruction, actor: "operator" }),
   });
+export const approveWorkflow = (id: string, actor: string, approver: string) =>
+  request<import("../types").WorkflowManifest>(`/api/v1/workflows/${id}/approve`, {
+    method: "POST",
+    body: JSON.stringify({ actor, approver }),
+  });
 export const startRun = (id: string, input: Record<string, unknown>) =>
   request<{ run_id: string; status: string }>(`/api/v1/workflows/${id}/runs`, {
     method: "POST",
